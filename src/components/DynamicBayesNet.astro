@@ -1,0 +1,71 @@
+---
+// Dynamic Bayes network: controls u_k (top) -> states x_k (middle) -> measurements z_k (bottom).
+// The edges used by the Markov assumption (u_k -> x_k, x_{k-1} -> x_k, x_k -> z_k) are highlighted.
+const cols = [
+  { x: 40, s: 'x₀' },
+  { x: 130, s: 'x₁', u: 'u₁', z: 'z₁' },
+  { x: 290, s: 'xₖ₋₁', u: 'uₖ₋₁', z: 'zₖ₋₁' },
+  { x: 400, s: 'xₖ', u: 'uₖ', z: 'zₖ', hl: true },
+  { x: 510, s: 'xₖ₊₁', u: 'uₖ₊₁', z: 'zₖ₊₁' },
+];
+const Y = { u: 30, x: 120, z: 210 };
+const w = 64, h = 34;
+---
+<figure class="dbn">
+  <svg viewBox="0 0 560 240" role="img" aria-labelledby="dbn-t">
+    <title id="dbn-t">Red bayesiana dinámica: cada control u_k apunta al estado x_k, cada estado apunta al siguiente y a su medición z_k.</title>
+    <defs>
+      <marker id="dbn-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" class="head" />
+      </marker>
+      <marker id="dbn-arrow-u" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" class="head-u" />
+      </marker>
+      <marker id="dbn-arrow-z" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" class="head-z" />
+      </marker>
+    </defs>
+    {cols.slice(0, -1).map((c, i) => {
+      const n = cols[i + 1];
+      const dashed = i === 1;
+      return <line x1={c.x + w / 2} y1={Y.x} x2={n.x - w / 2 - 2} y2={Y.x} class={`edge${dashed ? ' dashed' : ''}${n.hl ? ' hl-x' : ''}`} marker-end={`url(#${n.hl ? 'dbn-arrow-u' : 'dbn-arrow'})`} />;
+    })}
+    {cols.filter((c) => c.u).map((c) => (
+      <>
+        <line x1={c.x} y1={Y.u + h / 2} x2={c.x} y2={Y.x - h / 2 - 2} class={`edge${c.hl ? ' hl-u' : ''}`} marker-end={`url(#${c.hl ? 'dbn-arrow-u' : 'dbn-arrow'})`} />
+        <line x1={c.x} y1={Y.x + h / 2} x2={c.x} y2={Y.z - h / 2 - 2} class={`edge${c.hl ? ' hl-z' : ''}`} marker-end={`url(#${c.hl ? 'dbn-arrow-z' : 'dbn-arrow'})`} />
+        <rect x={c.x - w / 2} y={Y.u - h / 2} width={w} height={h} rx="8" class="node" />
+        <text x={c.x} y={Y.u + 6}>{c.u}</text>
+        <rect x={c.x - w / 2} y={Y.z - h / 2} width={w} height={h} rx="8" class="node" />
+        <text x={c.x} y={Y.z + 6}>{c.z}</text>
+      </>
+    ))}
+    {cols.map((c) => (
+      <>
+        <rect x={c.x - w / 2} y={Y.x - h / 2} width={w} height={h} rx="8" class={`node${c.hl ? ' hl' : ''}`} />
+        <text x={c.x} y={Y.x + 6}>{c.s}</text>
+      </>
+    ))}
+  </svg>
+  <figcaption>
+    Red bayesiana dinámica. Cada flecha indica de qué depende directamente cada variable.
+    Resaltadas: el estado xₖ depende solo de xₖ₋₁ y de uₖ (azul), y la medición
+    zₖ depende solo de xₖ (rojo).
+  </figcaption>
+</figure>
+
+<style>
+  .dbn { margin: 1.6rem 0; }
+  svg { width: 100%; height: auto; display: block; max-width: 560px; }
+  .node { fill: var(--surface-2); stroke: var(--line); stroke-width: 1.5; }
+  .node.hl { stroke: var(--accent); stroke-width: 2.5; }
+  text { fill: var(--ink); font-family: var(--font-body); font-size: 17px; text-anchor: middle; }
+  .edge { stroke: var(--muted); stroke-width: 1.6; }
+  .edge.dashed { stroke-dasharray: 5 5; }
+  .edge.hl-u, .edge.hl-x { stroke: var(--accent); stroke-width: 2.6; }
+  .edge.hl-z { stroke: var(--red); stroke-width: 2.6; }
+  .head { fill: var(--muted); }
+  .head-u { fill: var(--accent); }
+  .head-z { fill: var(--red); }
+  figcaption { font-size: var(--step--1); color: var(--muted); margin-top: 0.4rem; }
+</style>

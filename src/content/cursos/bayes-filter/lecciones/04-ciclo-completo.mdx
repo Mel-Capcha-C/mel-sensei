@@ -2,108 +2,139 @@
 title: "El ciclo completo del filtro de Bayes"
 course: bayes-filter
 order: 4
-duration: 20
-description: "Actualizar, predecir, actualizar: cómo la creencia encuentra al dron."
+duration: 25
+description: "Predecir, corregir, repetir: cómo la creencia encuentra al dron. Con una aplicación interactiva."
 objectives:
-  - Escribir el algoritmo recursivo del filtro de Bayes con sus dos pasos.
-  - Explicar la suposición de Markov y por qué permite un filtro recursivo.
-  - Seguir la creencia del corredor a lo largo de un ciclo completo e interpretar las hipótesis «fantasma».
+  - Describir el filtro de Bayes como un ciclo recursivo de predicción y corrección.
+  - Comparar los dos pasos según sus datos, su operación y su efecto sobre la incertidumbre.
+  - Explorar con la aplicación interactiva cómo cambian los resultados al variar las probabilidades del modelo.
 prerequisites:
-  - "Lecciones 2 y 3"
+  - "Lección 2: predicción y creencia"
 slides: bayes-filter/ciclo-completo
 video:
   src: videos/PredictUpdateCycle.mp4
   poster: videos/PredictUpdateCycle.jpg
   title: "Un ciclo completo"
-  caption: "Actualizar (puerta) → predecir (+5) → actualizar (puerta) (37 s)."
+  caption: "k = 1: corregir con «puerta»; k = 2: predecir (+5) y corregir con «puerta»."
 updated: 2026-11-28
 ---
 
-## Dos pasos en bucle
+## Un bucle que se repite
 
-Ya conoces las dos piezas. El filtro de Bayes es simplemente repetirlas, una y otra vez.
-Primero **predecir** (lección 3):
+Cada iteración toma la creencia anterior, el control y la medición, y devuelve la
+creencia nueva. Esa creencia nueva es la entrada de la siguiente iteración:
 
-$$
-\overline{bel}(x_t) = \sum_{x_{t-1}} p(x_t \mid u_t, x_{t-1}) \, bel(x_{t-1}) \tag{8}
-$$
+```text
+             ┌──────────────────────────────────────────────────────────────┐
+             ▼                                                              │
+       bel(x_{k-1}) ──▶ PREDICCIÓN ──▶ bel̄(x_k) ──▶ CORRECCIÓN ──▶ bel(x_k) ─┘
+                           ▲                            ▲
+             control u_k + p(x_k | u_k, x_{k-1})   medición z_k + p(z_k | x_k)
+```
 
-Después **actualizar** (lección 2):
+Para usar el filtro hay que:
 
-$$
-bel(x_t) = \eta \; p(z_t \mid x_t) \; \overline{bel}(x_t) \tag{9}
-$$
+1. Definir el estado $x_k$, el control $u_k$ y la medición $z_k$.
+2. Elegir una creencia inicial $bel(x_0)$.
+3. Modelar la probabilidad de transición $p(x_k \mid u_k, x_{k-1})$ y la probabilidad de
+   medición $p(z_k \mid x_k)$.
+4. En cada instante $t_k$, aplicar la predicción y la corrección.
 
 ```python title="filtro_bayes.py"
 def filtro_bayes(bel, u, z):
     bel_barra = predecir(bel, u)       # el dron se movió
-    return actualizar(bel_barra, z)    # el sensor midió algo
+    return corregir(bel_barra, z)      # la cámara midió algo
 ```
 
-## Por qué basta con la creencia anterior
+Cada paso solo usa la creencia anterior, no toda la historia del vuelo. Eso es posible
+gracias a la **suposición de Markov** (lección 3, opcional). Por eso el filtro usa la
+misma memoria y el mismo cálculo en cada paso, dure el vuelo un minuto o una hora.
 
-Cada paso solo usa la creencia anterior, no toda la historia del vuelo. Eso funciona
-gracias a la **suposición de Markov**: el estado actual $x_t$ resume todo lo relevante
-del pasado. Si sé dónde estaba (como distribución), no necesito recordar cómo llegué.
+## Predicción frente a corrección
 
-<Callout type="idea">
-Por eso el filtro usa la misma memoria y el mismo cálculo en cada paso, dure el vuelo
-un minuto o una hora. En un dron real, este bucle corre cientos de veces por segundo.
-</Callout>
+| | Predicción | Corrección |
+|---|---|---|
+| Datos que usa | control $u_k$ (por ejemplo, un acelerómetro) | medición $z_k$ (por ejemplo, GPS o cámara) |
+| Tipo de información | relativa (cuánto me moví) | absoluta (qué hay aquí) |
+| ¿Hay movimiento? | sí | no |
+| Modelo | probabilidad de transición | probabilidad de medición |
+| ¿Usa la regla de Bayes? | no | sí |
+| Operación | suma (o integral) sobre los orígenes: una convolución | producto celda por celda y normalización |
+| Incertidumbre | aumenta | disminuye |
+
+La **predicción** suma la probabilidad de todos los caminos posibles hacia cada celda.
+Es como una **unión** de todos los orígenes: reparte la probabilidad y la creencia se
+ensancha.
+
+La **corrección** compara, celda por celda, la predicción con la probabilidad de la
+medición. Es como una **intersección**: solo sobrevive lo que es compatible con ambas,
+y la creencia se concentra.
 
 ## Sigamos la creencia
 
-El dron empieza en la celda 2. Ve una puerta, avanza 5 celdas y vuelve a ver una puerta.
-Estas son las creencias en cuatro celdas clave:
+Este es el ejemplo de la lección 2: en $k = 1$ el dron está quieto y ve una puerta; en
+$k = 2$ avanza 5 celdas y vuelve a ver una puerta.
 
-| Paso | Celda 2 | Celda 7 | Celda 12 | Celda 15 |
-|---|---|---|---|---|
-| Inicio (uniforme) | 0.050 | 0.050 | 0.050 | 0.050 |
-| Actualizar: puerta | 0.115 | 0.115 | 0.038 | 0.115 |
-| Predecir: +5 | 0.000 | 0.138 | 0.138 | 0.053 |
-| Actualizar: puerta | 0.000 | **0.299** | 0.100 | 0.115 |
-
-Tras el segundo ciclo, la celda 7 (la posición real) tiene casi **6 veces** la creencia
-inicial y es claramente la ganadora.
+| Paso | Celda 0 | Celda 2 | Celda 7 | Celda 12 | Celda 15 |
+|---|---|---|---|---|---|
+| $bel(x_0)$: inicio | 0.050 | 0.050 | 0.050 | 0.050 | 0.050 |
+| $\overline{bel}(x_1)$: quieto | 0.050 | 0.050 | 0.050 | 0.050 | 0.050 |
+| $bel(x_1)$: «puerta» | 0.038 | 0.115 | 0.115 | 0.038 | 0.115 |
+| $\overline{bel}(x_2)$: +5 | 0.100 | 0.038 | 0.100 | 0.100 | 0.038 |
+| $bel(x_2)$: «puerta» | 0.074 | 0.085 | **0.222** | 0.074 | 0.085 |
 
 ## Las hipótesis fantasma
 
-Antes de la segunda lectura había **dos** bultos igual de altos: celda 7 y celda 12.
-Uno es la verdad (venir de la puerta 2) y el otro un «fantasma» (venir de la puerta 7).
+Antes de la segunda medición había **tres** picos igual de altos en las celdas 0, 7 y 12.
+Cada uno es una explicación de lo que ha pasado:
 
-- El fantasma predice que el dron estará frente a **una pared** (celda 12).
-- La verdad predice que estará frente a **una puerta** (celda 7).
+- Venir de la puerta 2 y llegar a la celda 7, que tiene **una puerta**. Es la verdad.
+- Venir de la puerta 7 y llegar a la celda 12, que tiene **pared**. Es un fantasma.
+- Venir de la puerta 15, dar la vuelta y llegar a la celda 0, que tiene **pared**. Es otro fantasma.
 
-Cuando la cámara ve una puerta, el fantasma pierde. El filtro no tuvo que adivinar:
-mantuvo ambas hipótesis vivas hasta que la evidencia decidió.
+Cuando la cámara ve una puerta, los fantasmas pierden. El filtro no tuvo que adivinar:
+mantuvo todas las hipótesis vivas hasta que la medición decidió.
 
-## Pruébalo tú
+## Aplicación interactiva
 
-Repite el ejemplo en la demo: **puerta → mover → puerta**. Después reinicia y prueba
-**puerta → mover → pared**. ¿Qué celda gana ahora?
+Ahora tú controlas el dron y el modelo. Los botones aplican un paso del filtro; los
+deslizadores cambian las probabilidades. Las tablas muestran los valores que se usan
+en cada momento. Las barras doradas son una predicción $\overline{bel}(x_k)$ y las azules,
+una creencia $bel(x_k)$.
+
+1. Repite el ejemplo: **corregir «puerta» → predecir → corregir «puerta»**. Debes llegar
+   a 0.222 en la celda 7.
+2. Reinicia y prueba **corregir «puerta» → predecir → corregir «pared»**. ¿Qué celdas ganan ahora?
+3. Sube $p(z = \text{puerta} \mid \text{hay puerta})$ a 0.9 y repite el paso 1.
+4. Pulsa **Predecir** muchas veces seguidas sin corregir. ¿Qué le pasa a la creencia?
 
 <BayesCorridorDemo />
 
 <details>
-<summary>Respuesta</summary>
+<summary>Respuestas</summary>
 
-Con la secuencia puerta → mover → pared gana la **celda 12** (bel ≈ 0.152) y la celda 7
-baja a ≈ 0.076. Ahora el fantasma es la hipótesis que mejor explica las lecturas.
+2. Empatan las celdas **0 y 12**, con $bel \approx 0.110$ cada una; la celda 7 baja a
+   $\approx 0.055$. Ahora los fantasmas explican mejor las mediciones.
+3. La celda 7 llega a $\approx 0.337$. Con un sensor más fiable, la creencia se concentra
+   más rápido.
+4. Cada predicción ensancha un poco la creencia, y después de muchas se vuelve casi
+   uniforme. Sin mediciones, el dron va olvidando dónde está.
 
 </details>
 
 <Quiz
-  question="¿Por qué el filtro no descarta la hipótesis de la celda 12 tras la primera predicción?"
+  question="¿Por qué el filtro no descarta las hipótesis de las celdas 0 y 12 después de la predicción de k = 2?"
   options={[
     'Porque es un error del algoritmo',
-    'Porque, con lo visto hasta ese momento, la celda 12 explica las lecturas igual de bien que la 7',
-    'Porque la celda 12 tiene una puerta',
+    'Porque, con lo medido hasta ese momento, esas celdas explican los datos igual de bien que la 7',
+    'Porque las celdas 0 y 12 tienen puerta',
   ]}
   answer={1}
-  explanation="Hasta ese momento ambas hipótesis son igual de compatibles con una lectura «puerta» y un movimiento de 5 celdas. Solo la segunda lectura las distingue."
+  explanation="Hasta ese momento, las tres hipótesis son igual de compatibles con una lectura «puerta» y un avance de 5 celdas. Solo la segunda medición las distingue."
 />
 
 <Callout type="nota" title="Hacia dónde sigue">
-Este curso usa una creencia en forma de histograma. Otros filtros conocidos usan el
-mismo bucle de predecir y actualizar, pero guardan la creencia de otra manera.
+Este curso guarda la creencia como un histograma. El **filtro de Kalman** usa el mismo
+ciclo de predecir y corregir, pero representa la creencia con una distribución normal,
+y así funciona con estados continuos.
 </Callout>

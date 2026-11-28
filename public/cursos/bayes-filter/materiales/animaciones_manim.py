@@ -14,8 +14,9 @@ BLUE_3B = "#58C4DD"
 GOLD_3B = "#FFD700"
 
 # ---------------------------------------------------------------------------
-# Shared world model: a 20-cell corridor with landmarks ("doors") the drone's
-# downward camera can detect.
+# Shared world model: a circular 20-cell corridor (cell 19 wraps to cell 0) with
+# landmarks ("doors") the drone's downward camera can detect. Labels in Spanish,
+# notation x_k, u_k, z_k, as on the Mel Sensei course.
 # ---------------------------------------------------------------------------
 N = 20
 DOORS = [2, 7, 15]
@@ -40,9 +41,8 @@ def likelihood_door():
 
 
 def predict(p):
-    shifted = np.zeros(N)
-    shifted[MOVE:] = p[:-MOVE]
-    return normalize(np.convolve(shifted, KERNEL, mode="same"))
+    # p(x_k | u_k, x_{k-1}): advance MOVE-1, MOVE or MOVE+1 cells, wrapping around
+    return sum(w * np.roll(p, MOVE + d) for d, w in zip((-1, 0, 1), KERNEL))
 
 
 def cell_x(i):
@@ -93,14 +93,14 @@ class BayesBase(Scene):
 class BeliefIntro(BayesBase):
     def construct(self):
         # --- Title
-        title = Text("Where is the drone?", font_size=44)
+        title = Text("¿Dónde está el dron?", font_size=44)
         self.play(Write(title))
         self.wait(1.5)
         self.play(title.animate.scale(0.6).to_corner(UL))
 
         # --- Corridor and doors
         floor, doors = self.make_corridor()
-        door_lbl = Text("doors (landmarks)", font_size=22, color=GOLD_3B)
+        door_lbl = Text("puertas (puntos de referencia)", font_size=22, color=GOLD_3B)
         door_lbl.next_to(doors, DOWN, buff=0.15)
         self.play(Create(floor), FadeIn(doors), FadeIn(door_lbl))
         self.wait(1)
@@ -122,7 +122,7 @@ class BeliefIntro(BayesBase):
 
         # --- Key idea: area of the bars is always 1
         brace = Brace(bars, UP, color=WHITE)
-        area = MathTex(r"\sum_x bel(x) = 1").next_to(brace, UP)
+        area = MathTex(r"\sum_{x_0} bel(x_0) = 1").next_to(brace, UP)
         self.play(GrowFromCenter(brace), Write(area))
         self.wait(2.5)
         self.play(FadeOut(brace), FadeOut(area), FadeOut(q))
@@ -130,7 +130,7 @@ class BeliefIntro(BayesBase):
 
 
 # ---------------------------------------------------------------------------
-# Scene 2: two full predict/update cycles, belief collapses to the truth.
+# Scene 2: two filter iterations (k = 1: hover + door; k = 2: +5 + door).
 # ---------------------------------------------------------------------------
 class PredictUpdateCycle(BayesBase):
     def construct(self):
@@ -141,30 +141,31 @@ class PredictUpdateCycle(BayesBase):
         bars = self.make_bars(belief)
         self.add(floor, doors, drone, bars)
 
-        step_lbl = Text("Start: no idea where we are", font_size=30).to_corner(UL)
+        step_lbl = Text("k = 0: no sé dónde estoy", font_size=30).to_corner(UL)
         self.add(step_lbl)
 
-        # --- Cycle 1: measurement "I see a door"
+        # --- k = 1: hover (prediction = previous belief), camera sees a door
         belief, bars, step_lbl = self.update_step(belief, bars, drone, step_lbl, 1)
 
-        # --- Cycle 1: prediction "move right 5 cells"
+        # --- k = 2: prediction "advance 5 cells"
         true_cell += MOVE
         belief, bars, step_lbl = self.predict_step(belief, bars, drone,
                                                    true_cell, step_lbl)
 
-        # --- Cycle 2: measurement again — only one hypothesis survives
+        # --- k = 2: measurement again — only one hypothesis survives
         belief, bars, step_lbl = self.update_step(belief, bars, drone, step_lbl, 2)
 
         # --- Highlight the peak
         peak = int(np.argmax(belief))
         ring = SurroundingRectangle(bars[peak], color=RED, buff=0.08)
-        found = Text("Found it!", font_size=34, color=RED).next_to(ring, UP)
+        found = Text(f"más probable: celda {peak}", font_size=30, color=RED).next_to(ring, UP)
         self.play(Create(ring), Write(found))
         self.wait(2)
 
     # Update: posterior ∝ likelihood × prior
     def update_step(self, belief, bars, drone, step_lbl, k):
-        new_lbl = Text(f"Update {k}: sensor sees a door", font_size=30,
+        what = "quieto, la cámara ve una puerta" if k == 1 else "corregir, la cámara ve una puerta"
+        new_lbl = Text(f"k = {k}: {what}", font_size=30,
                        color=GOLD_3B).to_corner(UL)
         beam = DashedLine(drone.get_bottom(), [drone.get_x(), BASE_Y - 0.3, 0],
                           color=GOLD_3B)
@@ -174,19 +175,19 @@ class PredictUpdateCycle(BayesBase):
         lik = likelihood_door()
         lik_bars = self.make_bars(lik / lik.max() * 0.4, color=GOLD_3B)
         lik_bars.set_fill(opacity=0.5)
-        lik_eq = MathTex(r"p(z \mid x)", color=GOLD_3B).to_corner(UR)
+        lik_eq = MathTex(r"p(z_k \mid x_k)", color=GOLD_3B).to_corner(UR)
         self.play(FadeIn(lik_bars), Write(lik_eq))
         self.wait(2)
 
         # Multiply (unnormalized) then renormalize
         unnorm = lik * belief
-        mult_eq = MathTex(r"p(z\mid x)\,\overline{bel}(x)").to_corner(UR)
+        mult_eq = MathTex(r"p(z_k\mid x_k)\,\overline{bel}(x_k)").to_corner(UR)
         self.play(Transform(bars, self.make_bars(unnorm * 2.5)),
                   FadeOut(lik_bars), Transform(lik_eq, mult_eq))
         self.wait(2)
 
         belief = normalize(unnorm)
-        norm_eq = MathTex(r"bel(x) = \eta\, p(z\mid x)\,\overline{bel}(x)",
+        norm_eq = MathTex(r"bel(x_k) = \eta\, p(z_k\mid x_k)\,\overline{bel}(x_k)",
                           color=BLUE_3B).to_corner(UR)
         self.play(Transform(bars, self.make_bars(belief)),
                   Transform(lik_eq, norm_eq), FadeOut(beam))
@@ -196,14 +197,13 @@ class PredictUpdateCycle(BayesBase):
 
     # Predict: shift by motion command, blur by motion noise
     def predict_step(self, belief, bars, drone, true_cell, step_lbl):
-        new_lbl = Text(f"Predict: fly right {MOVE} cells", font_size=30,
+        new_lbl = Text(f"k = 2: predecir, avanzar {MOVE} celdas", font_size=30,
                        color=BLUE_3B).to_corner(UL)
         self.play(Transform(step_lbl, new_lbl))
 
-        shifted = np.zeros(N)
-        shifted[MOVE:] = belief[:-MOVE]
-        pred_eq = MathTex(r"\overline{bel}(x_t) = \sum_{x_{t-1}} "
-                          r"p(x_t \mid u_t, x_{t-1})\, bel(x_{t-1})"
+        shifted = np.roll(belief, MOVE)  # circular corridor
+        pred_eq = MathTex(r"\overline{bel}(x_k) = \sum_{x_{k-1}} "
+                          r"p(x_k \mid u_k, x_{k-1})\, bel(x_{k-1})"
                           ).scale(0.8).to_corner(UR)
         self.play(drone.animate.move_to([cell_x(true_cell), DRONE_Y, 0]),
                   Transform(bars, self.make_bars(shifted)),
@@ -211,7 +211,7 @@ class PredictUpdateCycle(BayesBase):
         self.wait(1)
 
         belief = predict(belief)
-        blur = Text("motion noise spreads the belief", font_size=24)
+        blur = Text("el ruido del movimiento reparte la creencia", font_size=24)
         blur.next_to(pred_eq, DOWN)
         self.play(Transform(bars, self.make_bars(belief)), FadeIn(blur))
         self.wait(2.5)

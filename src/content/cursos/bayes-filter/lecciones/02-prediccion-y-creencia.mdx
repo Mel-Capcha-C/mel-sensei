@@ -1,0 +1,252 @@
+---
+title: "Predicción y creencia"
+course: bayes-filter
+order: 2
+duration: 30
+description: "Las dos distribuciones del filtro, sus fórmulas y un ejemplo completo desde bel(x₀) = 0.05."
+objectives:
+  - Definir la predicción bel̄(xₖ) y la creencia bel(xₖ) como probabilidades condicionadas.
+  - Leer las tablas de probabilidad de transición y de probabilidad de medición del ejemplo.
+  - Calcular a mano la predicción y la corrección de dos iteraciones, partiendo de la creencia uniforme.
+prerequisites:
+  - "Lección 1: ¿dónde está el dron?"
+  - Probabilidad condicional
+slides: bayes-filter/prediccion-y-creencia
+materials:
+  - title: Ejercicios con solución
+    file: ejercicios.md
+    description: "Los ejercicios 1 y 2 practican exactamente los cálculos de esta lección."
+updated: 2026-11-28
+---
+
+## Dos distribuciones en cada instante
+
+En cada instante $t_k$ el filtro calcula **dos** distribuciones sobre el estado $x_k$.
+La diferencia entre ellas es si ya se usó la medición $z_k$ o todavía no.
+
+**Predicción** (en inglés, *prediction*): la distribución de $x_k$ justo **después de
+aplicar el control** $u_k$ y **antes de usar la medición** $z_k$:
+
+$$
+\overline{bel}(x_k) = p(x_k \mid z_{1:k-1},\, u_{1:k}) \tag{1}
+$$
+
+**Creencia** (en inglés, *belief*): la distribución de $x_k$ **después de usar la
+medición** $z_k$:
+
+$$
+bel(x_k) = p(x_k \mid z_{1:k},\, u_{1:k}) \tag{2}
+$$
+
+Aquí $z_{1:k} = \{z_1, \dots, z_k\}$ son todas las mediciones hasta $t_k$, y
+$u_{1:k} = \{u_1, \dots, u_k\}$ todos los controles. Las dos son distribuciones de
+probabilidad: cada una suma 1 sobre todas las celdas.
+
+```text
+bel(x_{k-1})  ──── control u_k ────▶  bel̄(x_k)  ──── medición z_k ────▶  bel(x_k)
+                   (predicción)                      (corrección)
+```
+
+## El modelo del ejemplo
+
+Para calcular, el filtro necesita dos modelos de probabilidad. En esta lección sus
+valores son **fijos**. En la lección 4 podrás cambiarlos en la aplicación interactiva.
+
+### Probabilidad de transición $p(x_k \mid u_k, x_{k-1})$
+
+Dice a qué celda puede llegar el dron, dada la orden $u_k$ y la celda anterior $x_{k-1}$.
+Hay dos órdenes posibles:
+
+| Control $u_k$ | Avance real | Probabilidad |
+|---|---|---|
+| quieto | 0 celdas | 1 |
+| avanzar 5 | 4 celdas (se queda corto) | 0.1 |
+| avanzar 5 | 5 celdas (exacto) | 0.8 |
+| avanzar 5 | 6 celdas (se pasa) | 0.1 |
+
+Por ejemplo, $p(x_k = 7 \mid u_k = +5,\ x_{k-1} = 2) = 0.8$ y
+$p(x_k = 8 \mid u_k = +5,\ x_{k-1} = 2) = 0.1$. Como el corredor es circular, desde la
+celda 16 se llega a la 1: $p(x_k = 1 \mid u_k = +5,\ x_{k-1} = 16) = 0.8$.
+
+### Probabilidad de medición $p(z_k \mid x_k)$
+
+Dice qué tan probable es cada lectura de la cámara según lo que realmente hay debajo:
+
+| Lo que hay en $x_k$ | $p(z_k = \text{puerta} \mid x_k)$ | $p(z_k = \text{pared} \mid x_k)$ |
+|---|---|---|
+| puerta (celdas 2, 7, 15) | 0.6 | 0.4 |
+| pared (las otras 17) | 0.2 | 0.8 |
+
+Cada fila suma 1. La cámara reconoce bien las paredes (se equivoca un 20 %), pero no
+tanto las puertas (se equivoca un 40 %).
+
+## Las fórmulas
+
+**Predicción.** Para cada celda $x_k$, se suman todos los caminos que llegan a ella desde
+cada celda anterior posible:
+
+$$
+\overline{bel}(x_k) = \sum_{x_{k-1}} p(x_k \mid u_k, x_{k-1}) \; bel(x_{k-1}) \tag{3}
+$$
+
+Si el estado fuera continuo (una posición en metros), la suma sería una integral:
+$\overline{bel}(x_k) = \int p(x_k \mid u_k, x_{k-1})\, bel(x_{k-1})\, \mathrm{d}x_{k-1}$.
+
+**Corrección.** Cada barra de la predicción se multiplica por la probabilidad de la
+medición en esa celda, y luego se normaliza:
+
+$$
+bel(x_k) = \eta \; p(z_k \mid x_k) \; \overline{bel}(x_k),
+\qquad
+\eta = \frac{1}{\sum_{x_k} p(z_k \mid x_k)\, \overline{bel}(x_k)} \tag{4}
+$$
+
+El **normalizador** $\eta$ solo sirve para que $bel(x_k)$ vuelva a sumar 1.
+
+Juntas forman una iteración del filtro de Bayes:
+
+```text title="Filtro_Bayes_recursivo(bel(x_{k-1}), u_k, z_k)"
+1: para cada valor posible del estado x_k:
+2:     PREDICCIÓN:  bel̄(x_k) = Σ p(x_k | u_k, x_{k-1}) · bel(x_{k-1})
+3:     CORRECCIÓN:  bel(x_k)  = η · p(z_k | x_k) · bel̄(x_k)
+4: fin
+5: devolver bel(x_k)
+```
+
+<Callout type="nota" title="¿De dónde salen estas fórmulas?">
+Se deducen con la regla de Bayes, la probabilidad total y la **suposición de Markov**.
+La deducción completa está en la lección 3, que es opcional.
+</Callout>
+
+## Ejemplo, k = 1: quieto y ve una puerta
+
+Partimos de la creencia uniforme $bel(x_0) = 0.05$. En $k = 1$ el dron **se queda quieto**
+($u_1 = \text{quieto}$) y la cámara dice **«puerta»** ($z_1 = \text{puerta}$).
+
+**Predicción.** Con «quieto», la única transición posible es quedarse en la misma celda:
+
+$$
+\overline{bel}(x_1 = 7) = \underbrace{p(x_1 = 7 \mid \text{quieto},\, x_0 = 7)}_{1} \cdot \underbrace{bel(x_0 = 7)}_{0.05} = 0.05
+$$
+
+Lo mismo pasa en todas las celdas: $\overline{bel}(x_1) = bel(x_0) = 0.05$. Si no nos
+movemos y estamos seguros de ello, la predicción es igual a la creencia anterior.
+
+**Corrección.** Multiplicamos cada barra por $p(z_1 = \text{puerta} \mid x_1)$:
+
+| Celdas | $p(z_1 \mid x_1) \times \overline{bel}(x_1)$ |
+|---|---|
+| puerta (2, 7, 15) | $0.6 \times 0.05 = 0.030$ |
+| pared (17 celdas) | $0.2 \times 0.05 = 0.010$ |
+
+Antes de normalizar, la suma es $3(0.030) + 17(0.010) = 0.26$. Entonces
+$\eta = 1/0.26 \approx 3.846$ y
+
+$$
+bel(x_1 = \text{puerta}) = \frac{0.030}{0.26} \approx 0.115,
+\qquad
+bel(x_1 = \text{pared}) = \frac{0.010}{0.26} \approx 0.038 \tag{5}
+$$
+
+Comprobación: $3(0.115) + 17(0.038) \approx 1$. Las tres puertas quedan **3 veces** más
+probables que una pared, y ese 3 es exactamente $0.6 / 0.2$.
+
+<Callout type="idea" title="¿Por qué multiplicar?">
+Queremos que dos cosas sean ciertas a la vez: «ya creía que podía estar aquí» **y**
+«esta celda explica lo que vi». En probabilidad, el «y» es una multiplicación.
+</Callout>
+
+## Ejemplo, k = 2: avanza 5 y vuelve a ver una puerta
+
+Ahora $u_2 = +5$ y $z_2 = \text{puerta}$. Partimos de $bel(x_1)$: 0.115 en las puertas y
+0.038 en las paredes.
+
+**Predicción.** A la celda 7 se llega desde la 3 (avanzando 4), desde la 2 (avanzando 5)
+y desde la 1 (avanzando 6):
+
+$$
+\begin{aligned}
+\overline{bel}(x_2 = 7)
+&= 0.1 \cdot bel(x_1 = 3) + 0.8 \cdot bel(x_1 = 2) + 0.1 \cdot bel(x_1 = 1) \\
+&= 0.1 (0.038) + 0.8 (0.115) + 0.1 (0.038) = 0.100
+\end{aligned} \tag{6}
+$$
+
+Con la misma cuenta, las celdas 12 (viniendo de la puerta 7) y 0 (viniendo de la
+puerta 15, dando la vuelta) también quedan en **0.100**. Sus vecinas quedan en 0.046
+y el resto en 0.038. La predicción sigue sumando 1, pero ahora hay **tres** picos.
+
+**Corrección.** Solo la celda 7 tiene una puerta y además un pico en la predicción:
+
+| Celda | $\overline{bel}(x_2)$ | $p(z_2 = \text{puerta} \mid x_2)$ | Producto | $bel(x_2)$ |
+|---|---|---|---|---|
+| 7 (puerta) | 0.100 | 0.6 | 0.060 | **0.222** |
+| 0 (pared) | 0.100 | 0.2 | 0.020 | 0.074 |
+| 12 (pared) | 0.100 | 0.2 | 0.020 | 0.074 |
+| 2 y 15 (puertas) | 0.038 | 0.6 | 0.023 | 0.085 |
+
+La suma de todos los productos es $0.271$, así que $\eta = 1/0.271 \approx 3.69$.
+Tras dos iteraciones, la celda 7 (la posición real) tiene **4.4 veces** la creencia
+inicial y es claramente la más probable.
+
+En código:
+
+```python title="dos_iteraciones.py"
+import numpy as np
+
+N, PUERTAS = 20, [2, 7, 15]
+
+def predecir(bel, u):
+    if u == 0:                      # quieto
+        return bel.copy()
+    return (0.1 * np.roll(bel, u - 1)   # se queda corto
+          + 0.8 * np.roll(bel, u)       # exacto
+          + 0.1 * np.roll(bel, u + 1))  # se pasa
+
+def corregir(bel_barra, z):
+    p_puerta = np.full(N, 0.2)
+    p_puerta[PUERTAS] = 0.6
+    p_z = p_puerta if z == "puerta" else 1 - p_puerta
+    producto = p_z * bel_barra
+    return producto / producto.sum()  # multiplicar por η
+
+bel = np.full(N, 1 / N)
+bel = corregir(predecir(bel, 0), "puerta")   # k = 1
+bel = corregir(predecir(bel, 5), "puerta")   # k = 2
+print(bel[7].round(3))                        # 0.222
+```
+
+`np.roll` desplaza de forma circular: lo que sale por la celda 19 entra por la 0.
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="¿Qué diferencia hay entre bel̄(xₖ) y bel(xₖ)?"
+  options={[
+    'bel̄ usa el control uₖ y bel no',
+    'bel̄ todavía no usa la medición zₖ; bel ya la usa',
+    'bel̄ es para estados continuos y bel para discretos',
+    'Ninguna, son dos nombres de lo mismo',
+  ]}
+  answer={1}
+  explanation="Las dos usan todos los controles hasta uₖ. Solo bel(xₖ) incorpora además la medición zₖ."
+/>
+
+<Quiz
+  question="Si el sensor fuera p(puerta | puerta) = 0.9 y p(puerta | pared) = 0.1, ¿cuántas veces más probable quedaría una puerta que una pared tras la corrección de k = 1?"
+  options={['3 veces', '9 veces', '0.8 veces', 'Igual de probables']}
+  answer={1}
+  explanation="La razón es 0.9 / 0.1 = 9. Cada corrección multiplica las probabilidades relativas por la razón de las probabilidades de medición."
+/>
+
+<details>
+<summary>Ejercicio: un corredor de 10 celdas con una sola puerta</summary>
+
+Un corredor de 10 celdas tiene una puerta en la celda 4. El sensor dice «puerta» con
+probabilidad 0.8 si hay puerta y 0.1 si no. Partiendo de una creencia uniforme y sin
+moverse, ¿cuánto vale $bel(x_1 = 4)$ tras una lectura «puerta»?
+
+**Solución.** Sin normalizar: $0.8 \times 0.1 = 0.08$ en la celda 4 y $9 \times (0.1 \times 0.1) = 0.09$
+en el resto. Entonces $bel(x_1 = 4) = 0.08 / 0.17 \approx 0.47$.
+
+</details>

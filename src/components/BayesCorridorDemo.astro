@@ -1,78 +1,187 @@
 ---
-// Interactive histogram filter over the 20-cell corridor used throughout the course.
+// Interactive Bayes filter over the circular 20-cell corridor used throughout the course.
+// Model values (sensor and motion) are adjustable; the tables show the probabilities in use.
 // Self-contained: if the script fails, only this box shows an error.
 ---
 <div class="demo" data-corridor-demo>
   <div class="demo-head">
-    <p class="demo-label">Demo interactiva</p>
-    <p class="demo-status" aria-live="polite">Creencia uniforme: el dron puede estar en cualquier celda.</p>
+    <p class="demo-label">Aplicación interactiva</p>
+    <p class="demo-status" aria-live="polite">k = 0 · Creencia inicial uniforme: bel(x₀) = 0.050 en cada celda.</p>
   </div>
-  <svg class="demo-chart" viewBox="0 0 640 230" role="img" aria-label="Histograma de la creencia sobre las 20 celdas del corredor"></svg>
+
+  <svg class="demo-chart" viewBox="0 0 640 250" role="img" aria-label="Histograma de la creencia sobre las 20 celdas del corredor"></svg>
+
   <div class="demo-controls">
-    <button type="button" class="btn" data-act="door">Sensor: «veo una puerta»</button>
-    <button type="button" class="btn" data-act="wall">Sensor: «veo pared»</button>
-    <button type="button" class="btn" data-act="move">Mover 5 celdas →</button>
+    <button type="button" class="btn" data-act="move">Predecir: mover <span data-u>5</span> celdas →</button>
+    <button type="button" class="btn" data-act="door">Corregir: z = «puerta»</button>
+    <button type="button" class="btn" data-act="wall">Corregir: z = «pared»</button>
     <button type="button" class="btn" data-act="reset">Reiniciar</button>
+    <label class="truth"><input type="checkbox" data-truth checked /> Mostrar el dron real</label>
   </div>
   <ol class="demo-log" aria-label="Pasos aplicados"></ol>
-  <p class="demo-error" hidden>La demo no se pudo cargar. El resto de la lección funciona con normalidad.</p>
-  <noscript><p>Esta demo necesita JavaScript.</p></noscript>
+
+  <details class="params" open>
+    <summary>Modelo: probabilidades (puedes cambiarlas)</summary>
+    <div class="param-grid">
+      <fieldset>
+        <legend>Probabilidad de medición p(z<sub>k</sub> | x<sub>k</sub>)</legend>
+        <label><span>p(z = puerta | hay puerta)</span> <output data-out="hit">0.60</output>
+          <input type="range" min="0.05" max="0.95" step="0.05" value="0.6" data-p="hit" />
+        </label>
+        <label><span>p(z = puerta | hay pared)</span> <output data-out="false">0.20</output>
+          <input type="range" min="0.05" max="0.95" step="0.05" value="0.2" data-p="false" />
+        </label>
+        <table>
+          <thead><tr><th>x<sub>k</sub> \ z<sub>k</sub></th><th>«puerta»</th><th>«pared»</th></tr></thead>
+          <tbody>
+            <tr><th>puerta</th><td data-cell="hit"></td><td data-cell="miss"></td></tr>
+            <tr><th>pared</th><td data-cell="false"></td><td data-cell="true-neg"></td></tr>
+          </tbody>
+        </table>
+      </fieldset>
+      <fieldset>
+        <legend>Probabilidad de transición p(x<sub>k</sub> | u<sub>k</sub>, x<sub>k−1</sub>)</legend>
+        <label><span>Orden u<sub>k</sub>: avanzar</span> <output data-out="u">5 celdas</output>
+          <input type="range" min="1" max="10" step="1" value="5" data-p="u" />
+        </label>
+        <label><span>Error de movimiento ε</span> <output data-out="eps">0.20</output>
+          <input type="range" min="0" max="0.6" step="0.05" value="0.2" data-p="eps" />
+        </label>
+        <table>
+          <thead><tr><th>Avance real</th><th>Probabilidad</th></tr></thead>
+          <tbody>
+            <tr><td data-move="-1"></td><td data-cell="short"></td></tr>
+            <tr><td data-move="0"></td><td data-cell="exact"></td></tr>
+            <tr><td data-move="1"></td><td data-cell="long"></td></tr>
+          </tbody>
+        </table>
+      </fieldset>
+    </div>
+    <p class="note">Los cambios se aplican a los pasos siguientes. El corredor es circular: después de la celda 19 viene la 0.</p>
+  </details>
+
+  <p class="demo-error" hidden>La aplicación no se pudo cargar. El resto de la lección funciona con normalidad.</p>
+  <noscript><p>Esta aplicación necesita JavaScript.</p></noscript>
 </div>
 
 <script>
-  const N = 20, DOORS = [2, 7, 15], P_HIT = 0.6, P_FALSE = 0.2, MOVE = 5, KERNEL = [0.1, 0.8, 0.1];
-  const norm = (p: number[]) => { const s = p.reduce((a, b) => a + b, 0); return p.map((v) => v / s); };
-  const likDoor = Array.from({ length: N }, (_, i) => (DOORS.includes(i) ? P_HIT : P_FALSE));
-  const likWall = likDoor.map((v) => 1 - v);
-  const update = (p: number[], lik: number[]) => norm(p.map((v, i) => v * lik[i]));
-  const predict = (p: number[]) => {
-    const sh = Array(N).fill(0);
-    for (let i = MOVE; i < N; i++) sh[i] = p[i - MOVE];
-    return norm(sh.map((_, i) => KERNEL.reduce((a, k, j) => {
-      const x = i + j - 1; return a + (x >= 0 && x < N ? k * sh[x] : 0);
-    }, 0)));
-  };
+  const N = 20, DOORS = [2, 7, 15], START = 2;
   const NS = 'http://www.w3.org/2000/svg';
+  const sum = (p: number[]) => p.reduce((a, b) => a + b, 0);
+  const uniform = () => Array(N).fill(1 / N);
+  const mod = (i: number) => ((i % N) + N) % N;
 
   document.querySelectorAll<HTMLElement>('[data-corridor-demo]').forEach((root) => {
     try {
-      const svg = root.querySelector('svg')!;
-      const status = root.querySelector<HTMLElement>('.demo-status')!;
-      const log = root.querySelector<HTMLOListElement>('.demo-log')!;
-      let bel = norm(Array(N).fill(1));
-      const W = 640, H = 170, top = 20, cw = W / N;
-      const el = (tag: string, attrs: Record<string, string | number>) => {
+      const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+      const svg = $<SVGSVGElement>('svg');
+      const status = $<HTMLElement>('.demo-status');
+      const log = $<HTMLOListElement>('.demo-log');
+      const truthBox = $<HTMLInputElement>('[data-truth]');
+      const m = { hit: 0.6, false: 0.2, u: 5, eps: 0.2 };
+
+      let bel = uniform(), k = 0, kind: 'bel' | 'pred' = 'bel', truth = START;
+
+      // Bayes filter steps (circular corridor: rows of the transition matrix always sum to 1)
+      const kernel = () => [[m.u - 1, m.eps / 2], [m.u, 1 - m.eps], [m.u + 1, m.eps / 2]] as const;
+      const predict = (p: number[]) => {
+        const out = Array(N).fill(0);
+        p.forEach((v, j) => kernel().forEach(([d, w]) => { out[mod(j + d)] += w * v; }));
+        return out;
+      };
+      const likelihood = (door: boolean) =>
+        Array.from({ length: N }, (_, i) => {
+          const pDoor = DOORS.includes(i) ? m.hit : m.false;
+          return door ? pDoor : 1 - pDoor;
+        });
+      const correct = (p: number[], door: boolean) => {
+        const lik = likelihood(door);
+        const raw = p.map((v, i) => v * lik[i]);
+        const s = sum(raw);
+        return { next: raw.map((v) => v / s), eta: 1 / s };
+      };
+
+      const el = (tag: string, attrs: Record<string, string | number>, text?: string) => {
         const e = document.createElementNS(NS, tag);
-        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+        for (const [a, v] of Object.entries(attrs)) e.setAttribute(a, String(v));
+        if (text !== undefined) e.textContent = text;
         return e;
       };
+      const W = 640, H = 170, top = 24, cw = W / N;
       const draw = () => {
         svg.replaceChildren();
-        const max = Math.max(...bel, 0.0001);
+        const max = Math.max(...bel);
         const scale = Math.max(max, 0.12); // keep the uniform start from filling the box
-        const best = bel.indexOf(Math.max(...bel));
+        const best = bel.indexOf(max);
+        const sharp = max > 0.15;
+        const ylab = el('text', { x: 0, y: 14, class: 'ylab' }, kind === 'pred' ? 'Predicción ' : 'Creencia ');
+        ylab.appendChild(el('tspan', kind === 'pred' ? { 'text-decoration': 'overline' } : {}, 'bel'));
+        ylab.appendChild(el('tspan', {}, `(x${sub(k)})`));
+        svg.appendChild(ylab);
         bel.forEach((v, i) => {
           const h = Math.max((v / scale) * H, 1.5);
-          const r = el('rect', { x: i * cw + cw * 0.12, y: top + H - h, width: cw * 0.76, height: h, rx: 2, class: i === best && max > 0.2 ? 'bar best' : 'bar' });
-          const t = document.createElementNS(NS, 'title'); t.textContent = `Celda ${i}: ${v.toFixed(3)}`;
-          r.appendChild(t); svg.appendChild(r);
-          if (i % 5 === 0 || i === N - 1) svg.appendChild(Object.assign(el('text', { x: i * cw + cw / 2, y: top + H + 34, class: 'tick' }), { textContent: String(i) }));
+          const r = el('rect', { x: i * cw + cw * 0.12, y: top + H - h, width: cw * 0.76, height: h, rx: 2, class: `bar ${kind}${i === best && sharp ? ' best' : ''}` });
+          r.appendChild(el('title', {}, `Celda ${i}: ${v.toFixed(3)}`));
+          svg.appendChild(r);
+          if (i % 5 === 0 || i === N - 1) svg.appendChild(el('text', { x: i * cw + cw / 2, y: top + H + 36, class: 'tick' }, String(i)));
         });
+        if (sharp) svg.appendChild(el('text', { x: best * cw + cw / 2, y: Math.max(top + H - (max / scale) * H - 5, 30), class: 'val' }, max.toFixed(3)));
         svg.appendChild(el('line', { x1: 0, x2: W, y1: top + H, y2: top + H, class: 'axis' }));
         DOORS.forEach((d) => svg.appendChild(el('rect', { x: d * cw + cw * 0.15, y: top + H + 5, width: cw * 0.7, height: 9, rx: 2, class: 'door' })));
-        status.textContent = max > 0.2
-          ? `Celda más probable: ${best} (bel = ${max.toFixed(3)}).`
-          : `Celda más probable: ${best} (bel = ${max.toFixed(3)}). Aún hay mucha incertidumbre.`;
+        if (truthBox.checked) {
+          const cx = truth * cw + cw / 2, y = top + H + 44;
+          svg.appendChild(el('path', { d: `M${cx} ${y} l-7 11 h14 z`, class: 'truth-mark' }));
+          svg.appendChild(el('text', { x: Math.min(Math.max(cx, 40), W - 40), y: y + 26, class: 'truth-lab' }, `dron real: ${truth}`));
+        }
+        const what = kind === 'pred' ? 'Predicción' : 'Creencia';
+        const ties = bel.map((v, i) => (Math.abs(v - max) < 1e-9 ? i : -1)).filter((i) => i >= 0);
+        const where = ties.length === 1 ? `celda más probable ${best}`
+          : ties.length === N ? 'todas las celdas empatan'
+          : ties.length <= 4 ? `empatan las celdas ${ties.join(', ')}` : `${ties.length} celdas empatadas`;
+        status.textContent = `k = ${k} · ${what}: ${where} (${max.toFixed(3)}). Suma = ${sum(bel).toFixed(3)}.`
+          + (sharp ? '' : ' Aún hay mucha incertidumbre.');
       };
+      const sub = (n: number) => String(n).replace(/\d/g, (c) => '₀₁₂₃₄₅₆₇₈₉'[+c]);
       const addLog = (text: string) => { const li = document.createElement('li'); li.textContent = text; log.appendChild(li); };
+
+      const syncModel = () => {
+        const f = (v: number) => v.toFixed(2);
+        const set = (s: string, v: string) => { const c = root.querySelector(s); if (c) c.textContent = v; };
+        set('[data-out="hit"]', f(m.hit)); set('[data-out="false"]', f(m.false));
+        set('[data-out="u"]', `${m.u} celdas`); set('[data-out="eps"]', f(m.eps));
+        set('[data-u]', String(m.u));
+        set('[data-cell="hit"]', f(m.hit)); set('[data-cell="miss"]', f(1 - m.hit));
+        set('[data-cell="false"]', f(m.false)); set('[data-cell="true-neg"]', f(1 - m.false));
+        set('[data-move="-1"]', `${m.u - 1} celdas (se queda corto)`);
+        set('[data-move="0"]', `${m.u} celdas (exacto)`);
+        set('[data-move="1"]', `${m.u + 1} celdas (se pasa)`);
+        set('[data-cell="short"]', f(m.eps / 2)); set('[data-cell="exact"]', f(1 - m.eps)); set('[data-cell="long"]', f(m.eps / 2));
+      };
+      root.querySelectorAll<HTMLInputElement>('input[data-p]').forEach((inp) => inp.addEventListener('input', () => {
+        (m as Record<string, number>)[inp.dataset.p!] = Number(inp.value);
+        syncModel();
+      }));
+      truthBox.addEventListener('change', draw);
+
       root.querySelectorAll<HTMLButtonElement>('button[data-act]').forEach((b) => b.addEventListener('click', () => {
         const act = b.dataset.act;
-        if (act === 'door') { bel = update(bel, likDoor); addLog('Actualizar: puerta'); }
-        if (act === 'wall') { bel = update(bel, likWall); addLog('Actualizar: pared'); }
-        if (act === 'move') { bel = predict(bel); addLog('Predecir: +5 celdas'); }
-        if (act === 'reset') { bel = norm(Array(N).fill(1)); log.replaceChildren(); }
+        if (act === 'move') {
+          // Two predictions in a row: iteration k had no measurement, so bel(x_k) = bel̄(x_k)
+          if (kind === 'pred') addLog(`k=${k} Sin medición`);
+          k += 1; bel = predict(bel); kind = 'pred'; truth = mod(truth + m.u);
+          addLog(`k=${k} Predecir: u = +${m.u}`);
+        }
+        if (act === 'door' || act === 'wall') {
+          // Correcting a belief starts a new iteration whose control is «quieto»: bel̄(x_k) = bel(x_{k-1})
+          if (kind === 'bel') { k += 1; addLog(`k=${k} Predecir: quieto`); }
+          const { next, eta } = correct(bel, act === 'door');
+          bel = next; kind = 'bel';
+          addLog(`k=${k} Corregir: «${act === 'door' ? 'puerta' : 'pared'}» (η = ${eta.toFixed(2)})`);
+        }
+        if (act === 'reset') { bel = uniform(); k = 0; kind = 'bel'; truth = START; log.replaceChildren(); }
         draw();
       }));
+      syncModel();
       draw();
     } catch (e) {
       root.querySelector<HTMLElement>('.demo-error')!.hidden = false;
@@ -88,12 +197,32 @@
   .demo-status { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
   .demo-chart { width: 100%; height: auto; display: block; }
   .demo-chart :global(.bar) { fill: var(--accent); opacity: 0.75; }
-  .demo-chart :global(.bar.best) { opacity: 1; fill: var(--accent); stroke: var(--ink); stroke-width: 1.5; }
+  .demo-chart :global(.bar.pred) { fill: var(--gold); opacity: 0.7; }
+  .demo-chart :global(.bar.best) { opacity: 1; stroke: var(--ink); stroke-width: 1.5; }
   .demo-chart :global(.door) { fill: var(--gold); }
   .demo-chart :global(.axis) { stroke: var(--muted); stroke-width: 1; }
   .demo-chart :global(.tick) { fill: var(--muted); font-size: 13px; font-family: var(--font-mono); text-anchor: middle; }
-  .demo-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .demo-log { margin: 0; padding-left: 1.3rem; color: var(--muted); font-size: var(--step--1); display: flex; flex-wrap: wrap; gap: 0.2rem 1.6rem; }
+  .demo-chart :global(.ylab) { fill: var(--muted); font-size: 13px; font-family: var(--font-mono); }
+  .demo-chart :global(.val) { fill: var(--ink); font-size: 13px; font-family: var(--font-mono); text-anchor: middle; font-weight: 600; }
+  .demo-chart :global(.truth-mark) { fill: var(--red); }
+  .demo-chart :global(.truth-lab) { fill: var(--red); font-size: 12px; font-family: var(--font-mono); text-anchor: middle; }
+  .demo-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+  .truth { font-size: var(--step--1); color: var(--muted); display: inline-flex; gap: 0.35rem; align-items: center; margin-left: 0.3rem; }
+  .demo-log { margin: 0; padding-left: 1.3rem; color: var(--muted); font-size: var(--step--1); display: flex; flex-wrap: wrap; gap: 0.2rem 1.6rem; font-variant-numeric: tabular-nums; }
   .demo-log:empty { display: none; }
+  .params { border-top: 1px solid var(--line); padding-top: 0.6rem; }
+  .params summary { cursor: pointer; font-weight: 600; }
+  .param-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin-top: 0.8rem; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem 0.8rem 0.8rem; margin: 0; min-width: 0; display: grid; gap: 0.55rem; }
+  legend { font-size: var(--step--1); font-weight: 600; padding: 0 0.3rem; }
+  fieldset label { display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 0.5rem; font-size: var(--step--1); }
+  fieldset input[type='range'] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+  output { font-family: var(--font-mono); font-weight: 600; }
+  table { border-collapse: collapse; font-size: var(--step--1); font-variant-numeric: tabular-nums; width: 100%; }
+  th, td { border-bottom: 1px solid var(--line); padding: 0.3rem 0.5rem; text-align: left; }
+  .demo th { text-transform: none; letter-spacing: 0; }
+  thead th { font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); font-weight: 600; }
+  td[data-cell] { font-family: var(--font-mono); }
+  .note { margin: 0.6rem 0 0; font-size: var(--step--1); color: var(--muted); }
   .demo-error { margin: 0; color: var(--red); }
 </style>

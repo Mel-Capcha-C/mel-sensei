@@ -1,0 +1,195 @@
+---
+title: "La suposición de Markov y la deducción de las fórmulas"
+course: bayes-filter
+order: 3
+duration: 25
+optional: true
+description: "De dónde salen las fórmulas de predicción y corrección, paso a paso."
+objectives:
+  - Interpretar la red bayesiana dinámica de estados, controles y mediciones.
+  - Enunciar la suposición de Markov y las dos independencias condicionales que implica.
+  - Deducir las fórmulas de predicción y de corrección justificando cada paso.
+prerequisites:
+  - "Lección 2: predicción y creencia"
+  - Regla de Bayes, probabilidad total y probabilidad condicional
+slides: bayes-filter/markov
+updated: 2026-11-28
+---
+
+<Callout type="nota" title="Lección opcional">
+Esta lección es más formal. Puedes saltarla y seguir con la lección 4: las fórmulas
+de la lección 2 son todo lo que necesitas para usar el filtro.
+</Callout>
+
+## La red bayesiana dinámica
+
+En cada instante $t_k$ tenemos:
+
+- $x_k$, el **estado** que queremos estimar, y $x_{0:k} = \{x_0, \dots, x_k\}$, su historia;
+- $u_k$, el **control** aplicado entre $t_{k-1}$ y $t_k$, y $u_{1:k}$, su historia;
+- $z_k$, la **medición** tomada en $t_k$, y $z_{1:k}$, su historia.
+
+En general, el estado nuevo podría depender de **todo** el pasado, y la medición también:
+
+$$
+p(x_k \mid x_{0:k-1},\, z_{1:k-1},\, u_{1:k})
+\qquad\qquad
+p(z_k \mid x_{0:k},\, z_{1:k-1},\, u_{1:k}) \tag{1}
+$$
+
+Con toda la historia, el cálculo crecería sin límite con cada paso. La red bayesiana
+dinámica muestra qué dependencias son realmente directas:
+
+<DynamicBayesNet />
+
+## La suposición de Markov
+
+La **suposición de Markov** dice que **el pasado y el futuro son independientes si se
+conoce el estado actual**. Aplicada a nuestras dos distribuciones:
+
+**Probabilidad de transición.** Si $x_{k-1}$ resume todo el pasado, el estado nuevo solo
+depende de él y del control $u_k$:
+
+$$
+p(x_k \mid x_{0:k-1},\, z_{1:k-1},\, u_{1:k}) = p(x_k \mid x_{k-1},\, u_k) \tag{2}
+$$
+
+Es decir, dados $\{x_{k-1}, u_k\}$, el estado $x_k$ es condicionalmente independiente de
+$\{x_{0:k-2},\, z_{1:k-1},\, u_{1:k-1}\}$.
+
+**Probabilidad de medición.** Si $x_k$ resume todo el pasado, la medición solo depende
+del estado actual:
+
+$$
+p(z_k \mid x_{0:k},\, z_{1:k-1},\, u_{1:k}) = p(z_k \mid x_k) \tag{3}
+$$
+
+Es decir, dado $x_k$, la medición $z_k$ es condicionalmente independiente de
+$\{x_{0:k-1},\, z_{1:k-1},\, u_{1:k}\}$.
+
+<Callout type="idea" title="En el dron">
+Que la cámara vea una puerta depende solo de dónde está el dron **ahora**, no de cómo
+llegó ahí. Y a dónde llega al avanzar 5 celdas depende solo de dónde estaba **justo
+antes**, no de todo su vuelo.
+</Callout>
+
+En la práctica, la suposición de Markov es una **aproximación**: por ejemplo, un viento
+que dura varios pasos rompe la independencia. Aun así funciona muy bien, y es lo que
+permite que el filtro sea **recursivo**.
+
+## Deducción de la predicción
+
+Queremos llegar a la fórmula de la lección 2:
+$\overline{bel}(x_k) = \sum_{x_{k-1}} p(x_k \mid u_k, x_{k-1})\, bel(x_{k-1})$.
+Lo hacemos con la versión continua (integral); para el corredor, cambia la integral
+por una suma.
+
+**Paso 1: definición de la predicción.**
+
+$$
+\overline{bel}(x_k) = p(x_k \mid z_{1:k-1},\, u_{1:k})
+$$
+
+**Paso 2: probabilidad total.** Introducimos el estado anterior $x_{k-1}$ e integramos
+sobre todos sus valores posibles:
+
+$$
+= \int p(x_k,\, x_{k-1} \mid z_{1:k-1},\, u_{1:k})\, \mathrm{d}x_{k-1}
+$$
+
+**Paso 3: probabilidad condicional.** Separamos la probabilidad conjunta en dos factores:
+
+$$
+= \int p(x_k \mid x_{k-1},\, z_{1:k-1},\, u_{1:k})\; p(x_{k-1} \mid z_{1:k-1},\, u_{1:k})\, \mathrm{d}x_{k-1}
+$$
+
+**Paso 4: suposición de Markov**, ecuación (2). En el primer factor solo quedan
+$x_{k-1}$ y $u_k$:
+
+$$
+= \int p(x_k \mid x_{k-1},\, u_k)\; p(x_{k-1} \mid z_{1:k-1},\, u_{1:k})\, \mathrm{d}x_{k-1}
+$$
+
+**Paso 5: independencia condicional entre $u_k$ y $x_{k-1}$.** El control $u_k$ se aplica
+**después** de $t_{k-1}$, así que no aporta información sobre $x_{k-1}$ y se puede quitar
+del segundo factor:
+
+$$
+= \int p(x_k \mid x_{k-1},\, u_k)\; p(x_{k-1} \mid z_{1:k-1},\, u_{1:k-1})\, \mathrm{d}x_{k-1}
+$$
+
+**Paso 6: definición de la creencia** en $t_{k-1}$. El segundo factor es $bel(x_{k-1})$:
+
+$$
+\boxed{\;\overline{bel}(x_k) = \int p(x_k \mid u_k,\, x_{k-1})\; bel(x_{k-1})\, \mathrm{d}x_{k-1}\;} \tag{4}
+$$
+
+## Deducción de la corrección
+
+Queremos llegar a $bel(x_k) = \eta\, p(z_k \mid x_k)\, \overline{bel}(x_k)$.
+
+**Paso 1: definición de la creencia.**
+
+$$
+bel(x_k) = p(x_k \mid z_{1:k},\, u_{1:k})
+$$
+
+**Paso 2: regla de Bayes.** Separamos la medición más reciente $z_k$ del resto de los datos:
+
+$$
+= \frac{p(z_k \mid x_k,\, z_{1:k-1},\, u_{1:k})\; p(x_k \mid z_{1:k-1},\, u_{1:k})}{p(z_k \mid z_{1:k-1},\, u_{1:k})}
+$$
+
+**Paso 3: normalizador.** El denominador no depende de $x_k$: es el mismo número para
+todas las celdas. Lo llamamos $1/\eta$:
+
+$$
+= \eta\; p(z_k \mid x_k,\, z_{1:k-1},\, u_{1:k})\; p(x_k \mid z_{1:k-1},\, u_{1:k})
+$$
+
+**Paso 4: suposición de Markov**, ecuación (3). La medición solo depende de $x_k$:
+
+$$
+= \eta\; p(z_k \mid x_k)\; p(x_k \mid z_{1:k-1},\, u_{1:k})
+$$
+
+**Paso 5: definición de la predicción.** El último factor es $\overline{bel}(x_k)$:
+
+$$
+\boxed{\;bel(x_k) = \eta\; p(z_k \mid x_k)\; \overline{bel}(x_k)\;} \tag{5}
+$$
+
+**El normalizador.** Como $bel(x_k)$ debe integrar 1, el valor de $\eta$ queda fijado:
+
+$$
+\eta = \frac{1}{p(z_k \mid z_{1:k-1},\, u_{1:k})} = \frac{1}{\int p(z_k \mid x_k)\, \overline{bel}(x_k)\, \mathrm{d}x_k} \tag{6}
+$$
+
+En el ejemplo de la lección 2, en $k = 1$ ese denominador era $0.26$: la probabilidad
+de ver una puerta antes de saber dónde está el dron.
+
+## Resumen
+
+| Distribución | Fórmula general | Con Markov | Nombre |
+|---|---|---|---|
+| Evolución del estado | $p(x_k \mid x_{0:k-1}, z_{1:k-1}, u_{1:k})$ | $p(x_k \mid x_{k-1}, u_k)$ | probabilidad de transición |
+| Evolución de la medición | $p(z_k \mid x_{0:k}, z_{1:k-1}, u_{1:k})$ | $p(z_k \mid x_k)$ | probabilidad de medición |
+
+<Quiz
+  question="En la deducción de la predicción, ¿qué paso permite pasar de p(xₖ | xₖ₋₁, z₁:ₖ₋₁, u₁:ₖ) a p(xₖ | xₖ₋₁, uₖ)?"
+  options={['La regla de Bayes', 'La probabilidad total', 'La suposición de Markov', 'La definición de creencia']}
+  answer={2}
+  explanation="La suposición de Markov dice que, conocidos xₖ₋₁ y uₖ, el estado xₖ no depende del resto del pasado."
+/>
+
+<Quiz
+  question="¿Por qué el denominador de la regla de Bayes se puede reemplazar por una constante η?"
+  options={[
+    'Porque siempre vale 1',
+    'Porque no depende de xₖ: es el mismo número para todos los estados',
+    'Porque la suposición de Markov lo elimina',
+    'Porque la medición es perfecta',
+  ]}
+  answer={1}
+  explanation="p(zₖ | z₁:ₖ₋₁, u₁:ₖ) no depende de xₖ. Escala por igual a todos los estados, y su valor se recupera al exigir que bel(xₖ) sume 1."
+/>

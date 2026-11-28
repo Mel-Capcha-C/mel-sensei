@@ -41,6 +41,7 @@ const lecciones = defineCollection({
     course: reference('cursos'),
     order: z.number(),
     duration: z.number().describe('Minutos'),
+    optional: z.boolean().default(false).describe('Lección opcional (más formal); se marca en el temario'),
     description: z.string().optional(),
     objectives: z.array(z.string()).min(1),
     prerequisites: z.array(z.string()).default([]),

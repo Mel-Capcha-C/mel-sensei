@@ -7,6 +7,7 @@ import Callout from '../../../../components/Callout.astro';
 import Quiz from '../../../../components/Quiz.astro';
 import Figure from '../../../../components/Figure.astro';
 import BayesCorridorDemo from '../../../../components/BayesCorridorDemo.astro';
+import DynamicBayesNet from '../../../../components/DynamicBayesNet.astro';
 import { url } from '../../../../site.config';
 import { getCourses, getLessons, lessonSlug, formatMinutes, formatDate } from '../../../../lib/content';
 
@@ -49,7 +50,7 @@ const materials = d.materials.map((m) => ({ ...m, href: url(`${base}materiales/$
       <nav class="crumbs" aria-label="Ruta">
         <a href={url('/cursos/')}>Cursos</a> / <a href={url(base)}>{course.data.title}</a>
       </nav>
-      <p class="eyebrow">Lección {index + 1} de {total}</p>
+      <p class="eyebrow">Lección {index + 1} de {total}{d.optional && ' · Opcional'}</p>
       <h1>{d.title}</h1>
       <p class="meta">{formatMinutes(d.duration)} · Actualizada el {formatDate(d.updated)}</p>
     </div>
@@ -73,7 +74,7 @@ const materials = d.materials.map((m) => ({ ...m, href: url(`${base}materiales/$
       )}
 
       <div class="prose">
-        <Content components={{ Callout, Quiz, Figure, BayesCorridorDemo }} />
+        <Content components={{ Callout, Quiz, Figure, BayesCorridorDemo, DynamicBayesNet }} />
       </div>
 
       {slides && (

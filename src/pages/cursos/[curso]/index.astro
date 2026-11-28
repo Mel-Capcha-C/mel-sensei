@@ -39,7 +39,7 @@ const { Content } = await render(course);
             <a href={url(`/cursos/${course.id}/${lessonSlug(l)}/`)}>
               <span class="num">{String(l.data.order).padStart(2, '0')}</span>
               <span class="ltext">
-                <span class="ltitle">{l.data.title}</span>
+                <span class="ltitle">{l.data.title}{l.data.optional && <span class="chip opt">Opcional</span>}</span>
                 {l.data.description && <span class="ldesc">{l.data.description}</span>}
               </span>
               <span class="ldur">{formatMinutes(l.data.duration)}</span>
@@ -85,6 +85,7 @@ const { Content } = await render(course);
   .num { font-family: var(--font-mono); font-weight: 600; color: var(--accent); }
   .ltext { display: grid; gap: 0.15rem; }
   .ltitle { font-weight: 600; }
+  .opt { margin-left: 0.5rem; vertical-align: 0.1em; background: var(--gold-soft); color: var(--gold); }
   .ldesc { color: var(--muted); font-size: var(--step--1); }
   .ldur { font-family: var(--font-mono); font-size: var(--step--1); color: var(--muted); white-space: nowrap; }
   .side { display: grid; gap: 1rem; }

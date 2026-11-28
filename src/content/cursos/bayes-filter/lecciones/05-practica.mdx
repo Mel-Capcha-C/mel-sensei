@@ -3,13 +3,13 @@ title: "Práctica: programa el corredor"
 course: bayes-filter
 order: 5
 duration: 30
-description: "El filtro completo en unas 15 líneas de NumPy, con ejercicios."
+description: "El filtro completo en unas 20 líneas de NumPy, con ejercicios."
 objectives:
-  - Implementar los pasos de predicción y actualización en Python.
-  - Reproducir el resultado del curso (celda 7 con bel ≈ 0.299).
-  - Modificar el modelo del sensor y las lecturas, y explicar los cambios en la creencia.
+  - Implementar la predicción y la corrección en Python.
+  - Reproducir el resultado del curso (celda 7 con bel ≈ 0.222).
+  - Modificar el modelo y las mediciones, y explicar los cambios en la creencia.
 prerequisites:
-  - "Lecciones 1 a 4"
+  - "Lecciones 1, 2 y 4"
   - Python 3 con NumPy (matplotlib es opcional)
 slides: bayes-filter/practica
 materials:
@@ -18,108 +18,126 @@ materials:
     description: "Solución completa y comentada. Ejecútala con «python corredor.py»."
   - title: Ejercicios con solución
     file: ejercicios.md
-    description: "Cuatro ejercicios: uno a mano, dos con código y uno para pensar."
+    description: "Cinco ejercicios: dos a mano, dos con código y uno para pensar."
 updated: 2026-11-28
 ---
 
 ## Lo que vas a construir
 
-Un programa que repite el ejemplo del curso y muestra la creencia en cada paso:
+Un programa que repite el ejemplo del curso y muestra la predicción y la creencia en
+cada iteración:
 
 ```text title="Salida esperada"
-Inicio                   celda más probable =  0  bel = 0.050
-Actualizar (puerta)      celda más probable =  2  bel = 0.115
-Predecir (+5)            celda más probable =  7  bel = 0.138
-Actualizar (puerta)      celda más probable =  7  bel = 0.299
+k=0  bel(x0)                 celda más probable =  0  valor = 0.050  suma = 1.000
+k=1  predicción (quieto)     celda más probable =  0  valor = 0.050  suma = 1.000
+k=1  creencia (puerta)       celda más probable =  2  valor = 0.115  suma = 1.000
+k=2  predicción (u=+5)       celda más probable =  0  valor = 0.100  suma = 1.000
+k=2  creencia (puerta)       celda más probable =  7  valor = 0.222  suma = 1.000
 ```
 
-En el primer paso todas las celdas empatan en 0.050, y `argmax` devuelve la primera (la 0).
+Cuando varias celdas empatan, `argmax` devuelve la primera. Por eso en $k = 2$ la
+predicción muestra la celda 0, aunque las celdas 7 y 12 tienen el mismo valor.
 
-## Paso 1: el mundo y los modelos
+## Paso 1: el mundo y el modelo
 
 ```python title="corredor.py"
 import numpy as np
 
-N = 20
+N = 20                       # celdas 0..19; después de la 19 viene la 0
 PUERTAS = [2, 7, 15]
-P_ACIERTO = 0.6              # p(ver puerta | hay puerta)
-P_FALSA = 0.2                # p(ver puerta | no hay puerta)
-NUCLEO = np.array([0.1, 0.8, 0.1])
 
-def normalizar(p):
-    return p / p.sum()
+# Probabilidad de medición p(z_k | x_k)
+P_ACIERTO = 0.6              # p(z = puerta | hay puerta)
+P_FALSA = 0.2                # p(z = puerta | hay pared)
+
+# Probabilidad de transición p(x_k | u_k, x_{k-1}) para u > 0
+NUCLEO = {-1: 0.1, 0: 0.8, +1: 0.1}  # quedarse corto, exacto, pasarse
 ```
 
-## Paso 2: actualizar
+## Paso 2: predecir
+
+$\overline{bel}(x_k) = \sum_{x_{k-1}} p(x_k \mid u_k, x_{k-1})\, bel(x_{k-1})$
 
 ```python title="corredor.py"
-def verosimilitud(z):
+def predecir(bel, u):
+    if u == 0:                            # quieto: nada cambia
+        return bel.copy()
+    return sum(p * np.roll(bel, u + d) for d, p in NUCLEO.items())
+```
+
+`np.roll(bel, s)` mueve toda la creencia `s` celdas a la derecha, dando la vuelta al
+final del corredor. Sumar las tres versiones desplazadas, cada una con su probabilidad,
+es exactamente la suma de la fórmula.
+
+## Paso 3: corregir
+
+$bel(x_k) = \eta\, p(z_k \mid x_k)\, \overline{bel}(x_k)$
+
+```python title="corredor.py"
+def prob_medicion(z):
     p_puerta = np.full(N, P_FALSA)
     p_puerta[PUERTAS] = P_ACIERTO
     return p_puerta if z == "puerta" else 1.0 - p_puerta
 
-def actualizar(bel, z):
-    return normalizar(verosimilitud(z) * bel)
+def corregir(bel_barra, z):
+    sin_normalizar = prob_medicion(z) * bel_barra
+    eta = 1.0 / sin_normalizar.sum()
+    return eta * sin_normalizar
 ```
 
-Fíjate en la lectura `"pared"`: si la probabilidad de ver puerta es 0.6, la de **no**
+Fíjate en la medición `"pared"`: si la probabilidad de ver puerta es 0.6, la de **no**
 verla es 0.4. Por eso basta con `1.0 - p_puerta`.
-
-## Paso 3: predecir
-
-```python title="corredor.py"
-def predecir(bel, u):
-    desplazada = np.zeros(N)
-    desplazada[u:] = bel[:N - u]
-    difuminada = np.convolve(desplazada, NUCLEO, mode="same")
-    return normalizar(difuminada)
-```
 
 ## Paso 4: el ciclo
 
 ```python title="corredor.py"
-bel = np.full(N, 1.0 / N)
-bel = actualizar(bel, "puerta")
-bel = predecir(bel, 5)
-bel = actualizar(bel, "puerta")
-print(np.argmax(bel), bel.max().round(3))   # 7 0.299
+def filtro_bayes(bel, u, z):
+    bel_barra = predecir(bel, u)
+    return bel_barra, corregir(bel_barra, z)
+
+bel = np.full(N, 1.0 / N)                        # k = 0
+bel_barra, bel = filtro_bayes(bel, 0, "puerta")  # k = 1
+bel_barra, bel = filtro_bayes(bel, 5, "puerta")  # k = 2
+print(np.argmax(bel), bel.max().round(3))        # 7 0.222
 ```
 
 <Callout type="cuidado" title="Errores frecuentes">
 - Olvidar normalizar después de multiplicar: la creencia deja de sumar 1.
-- Desplazar hacia el lado equivocado: `desplazada[:N - u] = bel[u:]` mueve la creencia a la izquierda.
-- Usar `mode="full"` en la convolución: el resultado tiene 22 celdas en vez de 20.
+- Desplazar hacia el lado equivocado: `np.roll(bel, -u)` mueve la creencia a la izquierda.
+- Desplazar sin dar la vuelta (rellenando con ceros): la probabilidad se pierde por el
+  final del corredor y, tras varias predicciones, la suma llega a 0.
 </Callout>
 
 ## Ejercicios
 
 <details>
-<summary>1. Cambia la segunda lectura a «pared». ¿Qué celda gana?</summary>
+<summary>1. Cambia la segunda medición a «pared». ¿Qué celdas ganan?</summary>
 
-La celda **12**, con bel ≈ 0.152; la celda 7 baja a ≈ 0.076. La hipótesis que antes era el
-fantasma ahora explica mejor las lecturas.
+Empatan las celdas **0 y 12**, con bel ≈ 0.110 cada una; la celda 7 baja a ≈ 0.055.
+Las hipótesis que antes eran fantasmas ahora explican mejor las mediciones.
 
 </details>
 
 <details>
 <summary>2. Cambia P_ACIERTO a 0.9 y repite el ejemplo original.</summary>
 
-Tras la primera lectura, cada puerta queda en ≈ 0.148 (antes 0.115). Al final, la celda 7
-llega a ≈ **0.442** (antes 0.299). Mejor sensor, mismo algoritmo, convergencia más rápida.
+Tras la primera corrección, cada puerta queda en ≈ 0.148 (antes 0.115). Al final, la celda 7
+llega a ≈ **0.337** (antes 0.222). Mejor sensor, mismo algoritmo, convergencia más rápida.
 
 </details>
 
 <details>
 <summary>3. ¿Por qué predecir nunca hace la creencia más aguda?</summary>
 
-Porque desplazar no cambia la forma y la convolución solo promedia vecinos. Promediar
-reparte probabilidad; nunca la concentra. Solo una actualización puede hacerlo.
+Porque desplazar no cambia la forma, y sumar las versiones desplazadas con sus
+probabilidades es un promedio. Promediar reparte probabilidad; nunca la concentra.
+Solo una corrección puede hacerlo.
 
 </details>
 
 <Quiz
-  question="Tu creencia final suma 0.28 en vez de 1. ¿Qué falta?"
-  options={['Predecir otra vez', 'Normalizar tras multiplicar por la verosimilitud', 'Usar más celdas', 'Cambiar el núcleo']}
+  question="En k = 2, antes de normalizar, tu creencia suma 0.271 en vez de 1. ¿Qué falta?"
+  options={['Predecir otra vez', 'Multiplicar por η = 1/0.271', 'Usar más celdas', 'Cambiar la probabilidad de transición']}
   answer={1}
-  explanation="Multiplicar por la verosimilitud deja una suma distinta de 1 (aquí, 0.28). Hay que dividir entre esa suma: eso es η."
+  explanation="Multiplicar por la probabilidad de medición deja una suma distinta de 1 (aquí, 0.271). El normalizador η = 1/0.271 ≈ 3.69 la devuelve a 1."
 />

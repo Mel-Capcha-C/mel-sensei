@@ -1,13 +1,13 @@
 ---
-title: "La creencia: una probabilidad para cada posición"
+title: "¿Dónde está el dron?"
 course: bayes-filter
 order: 1
 duration: 15
-description: "Por qué un robot no guarda una posición, sino una distribución."
+description: "Por qué un robot no guarda una posición, sino una probabilidad para cada posición."
 objectives:
   - Explicar por qué un robot representa su posición como una distribución de probabilidad.
-  - Construir la creencia inicial uniforme para un corredor de 20 celdas.
-  - Verificar que una creencia válida suma 1.
+  - Identificar el estado, la medición y el control en el ejemplo del dron.
+  - Construir la creencia inicial uniforme para un corredor de 20 celdas y verificar que suma 1.
 prerequisites:
   - Qué es una probabilidad
 slides: bayes-filter/creencia
@@ -15,7 +15,7 @@ video:
   src: videos/BeliefIntro.mp4
   poster: videos/BeliefIntro.jpg
   title: "¿Dónde está el dron?"
-  caption: "El corredor, sus tres puertas y la creencia uniforme inicial (19 s)."
+  caption: "El corredor, sus tres puertas y la creencia uniforme inicial."
 materials:
   - title: Código de las animaciones (Manim)
     file: animaciones_manim.py
@@ -37,7 +37,8 @@ Bayes es la receta para hacerlo.
 
 Durante todo el curso usaremos el mismo escenario:
 
-- Un corredor de **20 celdas**, numeradas de 0 a 19.
+- Un corredor de **20 celdas**, numeradas de 0 a 19. Es **circular**, como un pasillo
+  alrededor de un patio: después de la celda 19 viene otra vez la 0.
 - Tres **puertas** en las celdas **2, 7 y 15**. La cámara del dron puede verlas.
 - El dron empieza en la celda 2, pero **él no lo sabe**.
 
@@ -47,22 +48,29 @@ Durante todo el curso usaremos el mismo escenario:
   caption="El corredor visto desde arriba. Cada barra azul es la creencia de una celda; al inicio todas miden lo mismo."
 />
 
+## Estado, medición y control
+
+El filtro de Bayes trabaja con tres tipos de cantidades. El tiempo avanza en instantes
+$t_k$, con $k = 0, 1, 2, \dots$ ($k = 0$ es el instante inicial).
+
+| Símbolo | Nombre | En nuestro dron |
+|---|---|---|
+| $x_k$ | **Estado** | La celda donde está el dron en $t_k$ (0 a 19). |
+| $z_k$ | **Medición** | Lo que ve la cámara en $t_k$: «puerta» o «pared». |
+| $u_k$ | **Control** | La orden de movimiento entre $t_{k-1}$ y $t_k$: «quieto» o «avanzar 5». |
+
+Medir tiende a **aumentar** lo que el dron sabe. Moverse tiende a **reducirlo**, porque
+los motores nunca obedecen con exactitud.
+
 ## Creencia en lugar de certeza
 
 El cambio de mentalidad clave es este: el dron **no guarda una sola posición**
 («estoy en la celda 7»). Guarda una probabilidad para **cada** posición posible.
-A esa lista de probabilidades la llamamos **creencia** y la escribimos así:
-
-$$
-bel(x_t) = p(x_t \mid z_{1:t},\, u_{1:t}) \tag{1}
-$$
-
-Se lee: «la probabilidad de estar en la posición $x_t$, dado todo lo que he medido
-($z$) y todas las órdenes de movimiento que he dado ($u$) hasta ahora».
+A esa lista de probabilidades la llamamos **creencia** y la escribimos $bel(x_k)$.
 
 <Callout type="idea">
 Una creencia es un histograma: una barra por cada posición posible. Más alta la barra,
-más convencido está el dron de estar ahí.
+más convencido está el dron de estar ahí. En la lección 2 veremos su definición exacta.
 </Callout>
 
 ## La creencia inicial
@@ -71,13 +79,13 @@ Al principio el dron no tiene ninguna información. Lo más honesto es repartir 
 creencia por igual entre las 20 celdas:
 
 $$
-bel(x_0) = \frac{1}{20} = 0.05 \quad \text{para cada celda} \tag{2}
+bel(x_0) = \frac{1}{20} = 0.05 \quad \text{para cada celda} \tag{1}
 $$
 
 Y como es una distribución de probabilidad, todas las barras juntas deben sumar 1:
 
 $$
-\sum_{x=0}^{19} bel(x) = 20 \times 0.05 = 1 \tag{3}
+\sum_{x_0=0}^{19} bel(x_0) = 20 \times 0.05 = 1 \tag{2}
 $$
 
 En código, con NumPy:
@@ -93,24 +101,31 @@ print(bel.sum())            # 1.0
 
 <Callout type="cuidado">
 Si en algún momento tu creencia no suma 1, algo está mal. En la lección 2 veremos
-el paso de **normalizar**, que se encarga de que siempre sume 1.
+el **normalizador** $\eta$, que se encarga de que siempre sume 1.
 </Callout>
 
 ## Comprueba lo aprendido
 
 <Quiz
-  question="Si el corredor tuviera 40 celdas y el dron no supiera nada, ¿cuánto valdría bel(x) en cada celda?"
+  question="Si el corredor tuviera 40 celdas y el dron no supiera nada, ¿cuánto valdría bel(x₀) en cada celda?"
   options={['0.05', '0.025', '0.4', '1']}
   answer={1}
   explanation="Uniforme sobre 40 celdas: 1/40 = 0.025. Las 40 barras juntas siguen sumando 1."
 />
 
 <Quiz
-  question="¿Qué representa bel(x = 7) = 0.30?"
+  question="En el dron, ¿qué es la lectura «veo una puerta» de la cámara?"
+  options={['El estado xₖ', 'La medición zₖ', 'El control uₖ', 'La creencia bel(xₖ)']}
+  answer={1}
+  explanation="Es información del sensor sobre el entorno en el instante tₖ: una medición zₖ."
+/>
+
+<Quiz
+  question="¿Qué representa bel(x₂ = 7) = 0.22?"
   options={[
-    'Que el dron está en la celda 7 el 30 % del tiempo',
-    'Que el dron cree con un 30 % de probabilidad estar en la celda 7, según lo que ha visto',
-    'Que la celda 7 mide un 30 % del corredor',
+    'Que el dron está en la celda 7 el 22 % del tiempo',
+    'Que, con lo que ha medido y hecho hasta t₂, el dron cree con un 22 % de probabilidad estar en la celda 7',
+    'Que la celda 7 mide un 22 % del corredor',
   ]}
   answer={1}
   explanation="La creencia es la probabilidad de cada posición dada la información disponible. No es una frecuencia ni una medida física."

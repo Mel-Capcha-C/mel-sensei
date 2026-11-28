@@ -28,12 +28,13 @@ src/site.config.ts                  # nombre del sitio, bio, enlaces, cursos «p
 ```
 
 La URL de una lección es `/cursos/<carpeta-del-curso>/<nombre-sin-número>/`, por ejemplo
-`lecciones/03-prediccion.mdx` → `/cursos/bayes-filter/prediccion/`.
+`lecciones/02-prediccion-y-creencia.mdx` → `/cursos/bayes-filter/prediccion-y-creencia/`.
 
 ## Agregar una lección (≈ 10 minutos)
 
 1. Copia una lección existente en `lecciones/` y renómbrala, por ejemplo `06-mi-tema.mdx`.
 2. Edita el frontmatter: `title`, `order: 6`, `duration`, `objectives`, `updated`.
+   Añade `optional: true` si la lección es opcional (se marca en el temario).
 3. Escribe el contenido en Markdown. Matemáticas con `$...$` y `$$...$$` (KaTeX).
 4. Para la presentación, crea `diapositivas/06-mi-tema.md` y pon `slides: bayes-filter/mi-tema` en la lección.
 5. Archivos descargables: cópialos a `public/cursos/bayes-filter/materiales/` y lístalos en `materials`.
@@ -45,7 +46,8 @@ La URL de una lección es `/cursos/<carpeta-del-curso>/<nombre-sin-número>/`, p
 <Callout type="idea" title="Opcional">Texto</Callout>          {/* nota | idea | cuidado */}
 <Quiz question="..." options={['A', 'B']} answer={1} explanation="..." />
 <Figure src="bayes-filter/imagenes/foto.png" alt="Descripción" caption="Opcional" />
-<BayesCorridorDemo />
+<BayesCorridorDemo />                                          {/* aplicación interactiva del corredor */}
+<DynamicBayesNet />                                            {/* figura de la red bayesiana dinámica */}
 ```
 
 Ejercicios con solución oculta: usa `<details><summary>Pregunta</summary> ... </details>`.
