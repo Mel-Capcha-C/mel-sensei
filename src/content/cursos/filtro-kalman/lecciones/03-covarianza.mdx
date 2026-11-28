@@ -25,7 +25,10 @@ El dron vuela en un plano: su posición tiene dos coordenadas, $x$ e $y$. Para d
 incertidumbre de las dos a la vez se usa una **densidad conjunta** $p(x, y)$:
 
 $$
-P(X \in [x, x + \mathrm{d}x],\; Y \in [y, y + \mathrm{d}y]) = p(x, y)\, \mathrm{d}x\, \mathrm{d}y \tag{1}
+\begin{aligned}
+&P(X \in [x, x + \mathrm{d}x],\; Y \in [y, y + \mathrm{d}y]) \\
+&\qquad = p(x, y)\, \mathrm{d}x\, \mathrm{d}y
+\end{aligned} \tag{1}
 $$
 
 - La probabilidad de un rectángulo es un **volumen** bajo la superficie:
@@ -54,13 +57,20 @@ Si en la varianza cambiamos $(X - \mu_x)^2$ por $(X - \mu_x)(Y - \mu_y)$, obtene
 **covarianza**:
 
 $$
-Cov[X, Y] = E[(X - \mu_x)(Y - \mu_y)] = \iint (x - \mu_x)(y - \mu_y)\, p(x, y)\, \mathrm{d}x\, \mathrm{d}y \tag{3}
+\begin{aligned}
+Cov[X, Y] &= E[(X - \mu_x)(Y - \mu_y)] \\
+&= \iint (x - \mu_x)(y - \mu_y) \\
+&\qquad\quad \times p(x, y)\, \mathrm{d}x\, \mathrm{d}y
+\end{aligned} \tag{3}
 $$
 
 Desarrollando el producto, igual que en la lección 1:
 
 $$
-Cov[X, Y] = E[XY - \mu_x Y - \mu_y X + \mu_x \mu_y] = E[XY] - \mu_x \mu_y \tag{4}
+\begin{aligned}
+Cov[X, Y] &= E[XY - \mu_x Y - \mu_y X + \mu_x \mu_y] \\
+&= E[XY] - \mu_x \mu_y
+\end{aligned} \tag{4}
 $$
 
 La covarianza mide la **variabilidad conjunta**: si las dos variables tienden a moverse juntas.
@@ -79,8 +89,10 @@ y por la ecuación (4) la covarianza es cero. Pero **al revés no funciona**. Lo
 distribuciones que solo se diferencian en la forma de una franja:
 
 $$
-p(x, y) = 0.05\, \mathcal{N}(x;\, 0, 15^2) \quad \text{si } y \text{ está en la franja, y 0 fuera}
+p(x, y) = 0.05\, \mathcal{N}(x;\, 0, 15^2)
 $$
+
+dentro de la franja, y $p(x, y) = 0$ fuera de ella.
 
 La franja tiene 20 de ancho, así que $p(y \mid x) = 0.05$ dentro de ella y $p(x)$ es la normal
 $\mathcal{N}(x;\, 0, 15^2)$ en los tres casos.
@@ -116,8 +128,10 @@ $p(\mathbf{x})$ con $\int p(\mathbf{x})\, \mathrm{d}^n\mathbf{x} = 1$.
 - La **matriz de covarianza** $\boldsymbol{\Sigma}$ ($n \times n$) reúne todas las varianzas y covarianzas:
 
 $$
-\Sigma_{ii} = Var[X_i], \qquad \Sigma_{ij} = Cov[X_i, X_j], \qquad
-\boldsymbol{\Sigma} = E\!\left[(\mathbf{x} - \boldsymbol{\mu})(\mathbf{x} - \boldsymbol{\mu})^T\right] \tag{5}
+\begin{aligned}
+\Sigma_{ii} &= Var[X_i], \qquad \Sigma_{ij} = Cov[X_i, X_j] \\
+\boldsymbol{\Sigma} &= E\!\left[(\mathbf{x} - \boldsymbol{\mu})(\mathbf{x} - \boldsymbol{\mu})^T\right]
+\end{aligned} \tag{5}
 $$
 
 En la diagonal están las varianzas y fuera de ella las covarianzas. Como
@@ -132,9 +146,11 @@ $$
 La gaussiana en $n$ dimensiones, con media $\boldsymbol{\mu}$ y covarianza $\boldsymbol{\Sigma}$, es
 
 $$
-\mathcal{N}(\mathbf{x};\, \boldsymbol{\mu}, \boldsymbol{\Sigma}) =
-\frac{1}{\sqrt{\det(2\pi\boldsymbol{\Sigma})}}
-\exp\!\left[-\frac{1}{2} (\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu})\right] \tag{6}
+\begin{aligned}
+&\mathcal{N}(\mathbf{x};\, \boldsymbol{\mu}, \boldsymbol{\Sigma}) = \\
+&\quad \frac{1}{\sqrt{\det(2\pi\boldsymbol{\Sigma})}} \\
+&\quad \times \exp\!\left[-\frac{1}{2} (\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu})\right]
+\end{aligned} \tag{6}
 $$
 
 Compárala con la ecuación (1) de la lección 2: $\sigma^2$ pasa a ser $\boldsymbol{\Sigma}$, dividir entre
@@ -146,9 +162,11 @@ $-\frac{1}{2} \sum_i \sum_j (\boldsymbol{\Sigma}^{-1})_{ij} (x_i - \mu_i)(x_j - 
 como $\boldsymbol{\Sigma}^{-1}$ es simétrica:
 
 $$
--\frac{1}{2} (\boldsymbol{\Sigma}^{-1})_{11} (x_1 - \mu_1)^2
-- \frac{1}{2} (\boldsymbol{\Sigma}^{-1})_{22} (x_2 - \mu_2)^2
-- (\boldsymbol{\Sigma}^{-1})_{12} (x_1 - \mu_1)(x_2 - \mu_2)
+\begin{aligned}
+&-\frac{1}{2} (\boldsymbol{\Sigma}^{-1})_{11} (x_1 - \mu_1)^2
+- \frac{1}{2} (\boldsymbol{\Sigma}^{-1})_{22} (x_2 - \mu_2)^2 \\
+&- (\boldsymbol{\Sigma}^{-1})_{12} (x_1 - \mu_1)(x_2 - \mu_2)
+\end{aligned}
 $$
 
 Si $\boldsymbol{\Sigma}$ es diagonal, el término cruzado desaparece y la densidad es el producto de

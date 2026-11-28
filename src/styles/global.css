@@ -109,8 +109,10 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .prose li + li { margin-top: 0.35rem; }
 .prose .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.4rem 0; }
 @media (max-width: 560px) {
-  /* Narrow screens: let the equation number follow the formula instead of overlapping it */
-  .prose .katex-display > .katex > .katex-html > .tag { position: static; padding-left: 0.75em; }
+  /* Narrow screens: the equation number goes on its own line, right-aligned under the formula */
+  .prose .katex-display > .katex > .katex-html > .tag { position: static; display: block; text-align: right; padding-left: 0.75em; }
+  /* Slightly smaller display math so typical equations fit a phone without scrolling */
+  .prose .katex-display > .katex { font-size: 1.05em; }
 }
 .prose table { border-collapse: collapse; width: 100%; font-size: var(--step--1); font-variant-numeric: tabular-nums; }
 .prose .table-wrap, .prose table { display: block; overflow-x: auto; }

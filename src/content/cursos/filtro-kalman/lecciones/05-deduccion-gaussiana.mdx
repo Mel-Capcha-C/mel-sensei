@@ -28,9 +28,11 @@ updated: 2026-11-28
 Queremos llegar a la fórmula de la lección 3:
 
 $$
-\mathcal{N}(\mathbf{x};\, \boldsymbol{\mu}, \boldsymbol{\Sigma}) =
-\frac{1}{\sqrt{\det(2\pi\boldsymbol{\Sigma})}}
-\exp\!\left[-\frac{1}{2} (\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu})\right]
+\begin{aligned}
+&\mathcal{N}(\mathbf{x};\, \boldsymbol{\mu}, \boldsymbol{\Sigma}) = \\
+&\quad \frac{1}{\sqrt{\det(2\pi\boldsymbol{\Sigma})}} \\
+&\quad \times \exp\!\left[-\frac{1}{2} (\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu})\right]
+\end{aligned}
 $$
 
 La idea es partir de lo más sencillo, $n$ gaussianas estándar independientes, y
@@ -43,9 +45,11 @@ Sea $\mathbf{z} = [z_1, \dots, z_n]^T$, con cada $z_i \sim \mathcal{N}(0, 1)$ e 
 independencia, la densidad conjunta es el producto:
 
 $$
-p(\mathbf{z}) = \prod_{i=1}^{n} \frac{1}{\sqrt{2\pi}}\, e^{-z_i^2/2}
-= \frac{1}{(2\pi)^{n/2}} \exp\!\left(-\frac{1}{2} \sum_{i=1}^{n} z_i^2\right)
-= \frac{1}{(2\pi)^{n/2}} \exp\!\left(-\frac{1}{2}\, \mathbf{z}^T\mathbf{z}\right) \tag{1}
+\begin{aligned}
+p(\mathbf{z}) &= \prod_{i=1}^{n} \frac{1}{\sqrt{2\pi}}\, e^{-z_i^2/2} \\
+&= \frac{1}{(2\pi)^{n/2}} \exp\!\left(-\frac{1}{2} \sum_{i=1}^{n} z_i^2\right) \\
+&= \frac{1}{(2\pi)^{n/2}} \exp\!\left(-\frac{1}{2}\, \mathbf{z}^T\mathbf{z}\right)
+\end{aligned} \tag{1}
 $$
 
 Su media es $\mathbf{0}$ y su covarianza es la identidad $\mathbf{I}$: cada $z_i$ tiene varianza 1 y las
@@ -62,9 +66,10 @@ $$
 con $\mathbf{L}$ una matriz $n \times n$ invertible. Por las ecuaciones (4) y (5) de la lección 4:
 
 $$
-E[\mathbf{x}] = \boldsymbol{\mu} + \mathbf{L}\,E[\mathbf{z}] = \boldsymbol{\mu},
-\qquad
-Cov[\mathbf{x}] = \mathbf{L}\, \mathbf{I}\, \mathbf{L}^T = \mathbf{L}\mathbf{L}^T
+\begin{aligned}
+E[\mathbf{x}] &= \boldsymbol{\mu} + \mathbf{L}\,E[\mathbf{z}] = \boldsymbol{\mu} \\
+Cov[\mathbf{x}] &= \mathbf{L}\, \mathbf{I}\, \mathbf{L}^T = \mathbf{L}\mathbf{L}^T
+\end{aligned}
 $$
 
 Para obtener una covarianza dada $\boldsymbol{\Sigma}$, basta elegir $\mathbf{L}$ con
@@ -95,10 +100,13 @@ El jacobiano de $\mathbf{x} = \boldsymbol{\mu} + \mathbf{L}\mathbf{z}$ es $\math
 regla de la lección 4, $p(\mathbf{x})\, \mathrm{d}^n\mathbf{x} = p(\mathbf{z})\, \mathrm{d}^n\mathbf{z}$:
 
 $$
-p(\mathbf{x}) = \frac{p(\mathbf{z})}{\lvert\det\mathbf{L}\rvert}
-= \frac{1}{(2\pi)^{n/2}\, \lvert\det\mathbf{L}\rvert} \exp\!\left(-\frac{1}{2}\, \mathbf{z}^T\mathbf{z}\right),
-\qquad \mathbf{z} = \mathbf{L}^{-1}(\mathbf{x} - \boldsymbol{\mu}) \tag{5}
+\begin{aligned}
+p(\mathbf{x}) &= \frac{p(\mathbf{z})}{\lvert\det\mathbf{L}\rvert} \\
+&= \frac{1}{(2\pi)^{n/2}\, \lvert\det\mathbf{L}\rvert} \exp\!\left(-\frac{1}{2}\, \mathbf{z}^T\mathbf{z}\right)
+\end{aligned} \tag{5}
 $$
+
+con $\mathbf{z} = \mathbf{L}^{-1}(\mathbf{x} - \boldsymbol{\mu})$.
 
 Solo falta escribir el exponente y la constante en función de $\boldsymbol{\Sigma}$.
 
@@ -107,8 +115,10 @@ Solo falta escribir el exponente y la constante en función de $\boldsymbol{\Sig
 Sustituimos (4) y usamos $(\mathbf{M}\mathbf{v})^T = \mathbf{v}^T\mathbf{M}^T$:
 
 $$
-\mathbf{z}^T\mathbf{z} = \left[\mathbf{L}^{-1}(\mathbf{x} - \boldsymbol{\mu})\right]^T \left[\mathbf{L}^{-1}(\mathbf{x} - \boldsymbol{\mu})\right]
-= (\mathbf{x} - \boldsymbol{\mu})^T \left(\mathbf{L}^{-1}\right)^T \mathbf{L}^{-1} (\mathbf{x} - \boldsymbol{\mu})
+\begin{aligned}
+\mathbf{z}^T\mathbf{z} &= \left[\mathbf{L}^{-1}(\mathbf{x} - \boldsymbol{\mu})\right]^T \left[\mathbf{L}^{-1}(\mathbf{x} - \boldsymbol{\mu})\right] \\
+&= (\mathbf{x} - \boldsymbol{\mu})^T \left(\mathbf{L}^{-1}\right)^T \mathbf{L}^{-1} (\mathbf{x} - \boldsymbol{\mu})
+\end{aligned}
 $$
 
 Ahora, $(\mathbf{L}^{-1})^T\mathbf{L}^{-1} = (\mathbf{L}^T)^{-1}\mathbf{L}^{-1} = (\mathbf{L}\mathbf{L}^T)^{-1} = \boldsymbol{\Sigma}^{-1}$ <Ayuda>Se usan dos propiedades: la inversa de la transpuesta es la transpuesta de la inversa, $(\mathbf{L}^{-1})^T = (\mathbf{L}^T)^{-1}$, y la inversa de un producto invierte el orden, $(\mathbf{M}\mathbf{N})^{-1} = \mathbf{N}^{-1}\mathbf{M}^{-1}$. Con $\mathbf{M} = \mathbf{L}$ y $\mathbf{N} = \mathbf{L}^T$: $(\mathbf{L}\mathbf{L}^T)^{-1} = (\mathbf{L}^T)^{-1}\mathbf{L}^{-1}$.</Ayuda>, así que
@@ -125,16 +135,20 @@ $\mathbf{x}$ de la media, contando en desviaciones típicas en cada dirección.
 Como $\det(\mathbf{L}^T) = \det\mathbf{L}$ y el determinante de un producto es el producto de determinantes:
 
 $$
-\det\boldsymbol{\Sigma} = \det(\mathbf{L}\mathbf{L}^T) = (\det\mathbf{L})^2
-\qquad\Longrightarrow\qquad
-\lvert\det\mathbf{L}\rvert = \sqrt{\det\boldsymbol{\Sigma}}
+\begin{aligned}
+\det\boldsymbol{\Sigma} &= \det(\mathbf{L}\mathbf{L}^T) = (\det\mathbf{L})^2 \\
+&\Longrightarrow\; \lvert\det\mathbf{L}\rvert = \sqrt{\det\boldsymbol{\Sigma}}
+\end{aligned}
 $$
 
 Y como $2\pi\boldsymbol{\Sigma}$ multiplica cada una de las $n$ filas de $\boldsymbol{\Sigma}$ por $2\pi$,
 $\det(2\pi\boldsymbol{\Sigma}) = (2\pi)^n \det\boldsymbol{\Sigma}$. Entonces:
 
 $$
-(2\pi)^{n/2}\, \lvert\det\mathbf{L}\rvert = \sqrt{(2\pi)^n \det\boldsymbol{\Sigma}} = \sqrt{\det(2\pi\boldsymbol{\Sigma})} \tag{7}
+\begin{aligned}
+(2\pi)^{n/2}\, \lvert\det\mathbf{L}\rvert &= \sqrt{(2\pi)^n \det\boldsymbol{\Sigma}} \\
+&= \sqrt{\det(2\pi\boldsymbol{\Sigma})}
+\end{aligned} \tag{7}
 $$
 
 ## El resultado
@@ -142,8 +156,13 @@ $$
 Sustituyendo (6) y (7) en (5):
 
 $$
-\boxed{\;p(\mathbf{x}) = \frac{1}{\sqrt{\det(2\pi\boldsymbol{\Sigma})}} \exp\!\left[-\frac{1}{2} (\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu})\right] = \mathcal{N}(\mathbf{x};\, \boldsymbol{\mu}, \boldsymbol{\Sigma})\;}
+\boxed{\begin{aligned}
+p(\mathbf{x}) &= \frac{1}{\sqrt{\det(2\pi\boldsymbol{\Sigma})}} \\
+&\quad \times \exp\!\left[-\frac{1}{2} (\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu})\right]
+\end{aligned}}
 $$
+
+que es justo $\mathcal{N}(\mathbf{x};\, \boldsymbol{\mu}, \boldsymbol{\Sigma})$.
 
 Cada factor tiene un origen claro:
 
@@ -161,16 +180,26 @@ Se recupera $\frac{1}{\sqrt{2\pi\sigma^2}}\exp\!\left[-\frac{(x - \mu)^2}{2\sigm
 Con $\boldsymbol{\Sigma} = \begin{bmatrix} \sigma_x^2 & \rho\sigma_x\sigma_y \\ \rho\sigma_x\sigma_y & \sigma_y^2 \end{bmatrix}$:
 
 $$
-\det\boldsymbol{\Sigma} = \sigma_x^2\sigma_y^2(1 - \rho^2),
-\qquad
+\det\boldsymbol{\Sigma} = \sigma_x^2\sigma_y^2(1 - \rho^2)
+$$
+
+$$
 \boldsymbol{\Sigma}^{-1} = \frac{1}{\sigma_x^2\sigma_y^2(1 - \rho^2)} \begin{bmatrix} \sigma_y^2 & -\rho\sigma_x\sigma_y \\ -\rho\sigma_x\sigma_y & \sigma_x^2 \end{bmatrix}
 $$
 
 y la fórmula general queda como la clásica normal bivariada:
 
 $$
-p(x, y) = \frac{1}{2\pi\sigma_x\sigma_y\sqrt{1 - \rho^2}}
-\exp\!\left\{-\frac{1}{2(1 - \rho^2)}\left[\frac{(x - \mu_x)^2}{\sigma_x^2} - \frac{2\rho(x - \mu_x)(y - \mu_y)}{\sigma_x\sigma_y} + \frac{(y - \mu_y)^2}{\sigma_y^2}\right]\right\}
+p(x, y) = \frac{1}{2\pi\sigma_x\sigma_y\sqrt{1 - \rho^2}} \exp\!\left[-\frac{q(x, y)}{2(1 - \rho^2)}\right]
+$$
+
+con
+
+$$
+\begin{aligned}
+q(x, y) &= \frac{(x - \mu_x)^2}{\sigma_x^2} + \frac{(y - \mu_y)^2}{\sigma_y^2} \\
+&\quad - \frac{2\rho(x - \mu_x)(y - \mu_y)}{\sigma_x\sigma_y}
+\end{aligned}
 $$
 
 Con $\rho = 0$ se separa en el producto de dos normales: covarianza cero implica

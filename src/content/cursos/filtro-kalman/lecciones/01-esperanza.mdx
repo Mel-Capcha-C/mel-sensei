@@ -37,9 +37,10 @@ La **esperanza** (o esperanza matemática) de una función $g(X)$ de una variabl
 $X$ es el promedio de $g$, donde cada valor pesa según su probabilidad:
 
 $$
-E[g(X)] = \sum_x g(x)\, p(x)
-\qquad\text{o, si } X \text{ es continua,}\qquad
-E[g(X)] = \int_{-\infty}^{\infty} g(x)\, p(x)\, \mathrm{d}x \tag{1}
+\begin{aligned}
+E[g(X)] &= \sum_x g(x)\, p(x) \quad \text{(discreta)} \\
+E[g(X)] &= \int_{-\infty}^{\infty} g(x)\, p(x)\, \mathrm{d}x \quad \text{(continua)}
+\end{aligned} \tag{1}
 $$
 
 $E$ es el **operador esperanza**. Como los valores de $X$ no ocurren todos con la misma
@@ -55,7 +56,11 @@ probabilidad, $p(x)$ hace de **peso**: los valores más probables cuentan más.
 | 3 | 180 £ | 0.20 |
 
 $$
-E[\text{ganancia}] = 0(0.10) + 50(0.40) + 120(0.30) + 180(0.20) = 92 \text{ £}
+\begin{aligned}
+E[\text{ganancia}] &= 0(0.10) + 50(0.40) \\
+&\quad + 120(0.30) + 180(0.20) \\
+&= 92 \text{ £}
+\end{aligned}
 $$
 
 Ningún día se gana exactamente 92 £: la esperanza es un promedio, no un valor que vaya a
@@ -64,7 +69,11 @@ ocurrir.
 **Esperanza de una función lineal.** Para $g(x) = ax + b$, la integral se separa en dos:
 
 $$
-E[aX + b] = \int (ax + b)\, p(x)\, \mathrm{d}x = a \int x\, p(x)\, \mathrm{d}x + b \int p(x)\, \mathrm{d}x = a\,E[X] + b \tag{2}
+\begin{aligned}
+E[aX + b] &= \int (ax + b)\, p(x)\, \mathrm{d}x \\
+&= a \int x\, p(x)\, \mathrm{d}x + b \int p(x)\, \mathrm{d}x \\
+&= a\,E[X] + b
+\end{aligned} \tag{2}
 $$
 
 porque $\int p(x)\, \mathrm{d}x = 1$. La esperanza «atraviesa» las funciones lineales.
@@ -83,7 +92,10 @@ $$
 **Momento central** de orden $k$, medido desde la **media** $\mu$:
 
 $$
-\nu_k = E[(X - \mu)^k] = \int_{-\infty}^{\infty} (x - \mu)^k\, p(x)\, \mathrm{d}x \tag{4}
+\begin{aligned}
+\nu_k &= E[(X - \mu)^k] \\
+&= \int_{-\infty}^{\infty} (x - \mu)^k\, p(x)\, \mathrm{d}x
+\end{aligned} \tag{4}
 $$
 
 Los primeros momentos tienen nombre propio:
@@ -107,7 +119,11 @@ completamente determinada por su media y su varianza.
 Desarrollando el cuadrado y usando la ecuación (2):
 
 $$
-Var[X] = E[X^2 - 2\mu X + \mu^2] = E[X^2] - 2\mu\,E[X] + \mu^2 = E[X^2] - \mu^2
+\begin{aligned}
+Var[X] &= E[X^2 - 2\mu X + \mu^2] \\
+&= E[X^2] - 2\mu\,E[X] + \mu^2 \\
+&= E[X^2] - \mu^2
+\end{aligned}
 $$
 
 $$

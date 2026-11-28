@@ -96,9 +96,10 @@ $\overline{bel}(x_k) = \int p(x_k \mid u_k, x_{k-1})\, bel(x_{k-1})\, \mathrm{d}
 medición en esa celda, y luego se normaliza:
 
 $$
-bel(x_k) = \eta \; p(z_k \mid x_k) \; \overline{bel}(x_k),
-\qquad
-\eta = \frac{1}{\sum_{x_k} p(z_k \mid x_k)\, \overline{bel}(x_k)} \tag{4}
+\begin{aligned}
+bel(x_k) &= \eta \; p(z_k \mid x_k) \; \overline{bel}(x_k) \\
+\eta &= \frac{1}{\sum_{x_k} p(z_k \mid x_k)\, \overline{bel}(x_k)}
+\end{aligned} \tag{4}
 $$
 
 El **normalizador** $\eta$ solo sirve para que $bel(x_k)$ vuelva a sumar 1.
@@ -126,7 +127,11 @@ Partimos de la creencia uniforme $bel(x_0) = 0.05$. En $k = 1$ el dron **se qued
 **Predicción.** Con «quieto», la única transición posible es quedarse en la misma celda:
 
 $$
-\overline{bel}(x_1 = 7) = \underbrace{p(x_1 = 7 \mid \text{quieto},\, x_0 = 7)}_{1} \cdot \underbrace{bel(x_0 = 7)}_{0.05} = 0.05
+\begin{aligned}
+&\overline{bel}(x_1 = 7) \\
+&= \underbrace{p(x_1 = 7 \mid \text{quieto},\, x_0 = 7)}_{1} \cdot \underbrace{bel(x_0 = 7)}_{0.05} \\
+&= 0.05
+\end{aligned}
 $$
 
 Lo mismo pasa en todas las celdas: $\overline{bel}(x_1) = bel(x_0) = 0.05$. Si no nos
@@ -167,9 +172,11 @@ y desde la 1 (avanzando 6):
 
 $$
 \begin{aligned}
-\overline{bel}(x_2 = 7)
-&= 0.1 \cdot bel(x_1 = 3) + 0.8 \cdot bel(x_1 = 2) + 0.1 \cdot bel(x_1 = 1) \\
-&= 0.1 (0.038) + 0.8 (0.115) + 0.1 (0.038) = 0.100
+&\overline{bel}(x_2 = 7) \\
+&= 0.1 \cdot bel(x_1 = 3) + 0.8 \cdot bel(x_1 = 2) \\
+&\quad + 0.1 \cdot bel(x_1 = 1) \\
+&= 0.1 (0.038) + 0.8 (0.115) + 0.1 (0.038) \\
+&= 0.100
 \end{aligned}
 $$
 

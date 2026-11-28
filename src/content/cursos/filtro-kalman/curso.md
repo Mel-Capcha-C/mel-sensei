@@ -4,7 +4,9 @@ description: "El filtro de Bayes cuando la creencia es una gaussiana: esperanza,
 level: Intermedio
 language: es
 tags: [probabilidad, gaussiana, covarianza, filtro de Kalman, EKF, drones, Python]
-status: borrador
+cover: ./imagenes/portada.png
+coverAlt: "Elipses de una gaussiana 2D: la predicción en dorado, la medición z_k y la creencia corregida en azul, junto a las ecuaciones del filtro de Kalman"
+status: publicado
 order: 2
 prerequisites:
   - "Curso «Filtro de Bayes: ¿dónde está el dron?»"

@@ -32,9 +32,10 @@ En cada instante $t_k$ tenemos:
 En general, el estado nuevo podría depender de **todo** el pasado, y la medición también:
 
 $$
-p(x_k \mid x_{0:k-1},\, z_{1:k-1},\, u_{1:k})
-\qquad\qquad
-p(z_k \mid x_{0:k},\, z_{1:k-1},\, u_{1:k}) \tag{1}
+\begin{aligned}
+&p(x_k \mid x_{0:k-1},\, z_{1:k-1},\, u_{1:k}) \\
+&p(z_k \mid x_{0:k},\, z_{1:k-1},\, u_{1:k})
+\end{aligned} \tag{1}
 $$
 
 Con toda la historia, el cálculo crecería sin límite con cada paso. La red bayesiana
@@ -100,14 +101,20 @@ $$
 **Paso 3: probabilidad condicional.** Separamos la probabilidad conjunta en dos factores:
 
 $$
-= \int p(x_k \mid x_{k-1},\, z_{1:k-1},\, u_{1:k})\; p(x_{k-1} \mid z_{1:k-1},\, u_{1:k})\, \mathrm{d}x_{k-1}
+\begin{aligned}
+= \int &p(x_k \mid x_{k-1},\, z_{1:k-1},\, u_{1:k}) \\
+&\times p(x_{k-1} \mid z_{1:k-1},\, u_{1:k})\, \mathrm{d}x_{k-1}
+\end{aligned}
 $$
 
 **Paso 4: suposición de Markov**, ecuación (2). En el primer factor solo quedan
 $x_{k-1}$ y $u_k$:
 
 $$
-= \int p(x_k \mid x_{k-1},\, u_k)\; p(x_{k-1} \mid z_{1:k-1},\, u_{1:k})\, \mathrm{d}x_{k-1}
+\begin{aligned}
+= \int &p(x_k \mid x_{k-1},\, u_k) \\
+&\times p(x_{k-1} \mid z_{1:k-1},\, u_{1:k})\, \mathrm{d}x_{k-1}
+\end{aligned}
 $$
 
 **Paso 5: independencia condicional entre $u_k$ y $x_{k-1}$.** El control $u_k$ se aplica
@@ -115,7 +122,10 @@ $$
 del segundo factor:
 
 $$
-= \int p(x_k \mid x_{k-1},\, u_k)\; p(x_{k-1} \mid z_{1:k-1},\, u_{1:k-1})\, \mathrm{d}x_{k-1}
+\begin{aligned}
+= \int &p(x_k \mid x_{k-1},\, u_k) \\
+&\times p(x_{k-1} \mid z_{1:k-1},\, u_{1:k-1})\, \mathrm{d}x_{k-1}
+\end{aligned}
 $$
 
 **Paso 6: definición de la creencia** en $t_{k-1}$. El segundo factor es $bel(x_{k-1})$:
@@ -162,7 +172,10 @@ $$
 **El normalizador.** Como $bel(x_k)$ debe integrar 1, el valor de $\eta$ queda fijado:
 
 $$
-\eta = \frac{1}{p(z_k \mid z_{1:k-1},\, u_{1:k})} = \frac{1}{\int p(z_k \mid x_k)\, \overline{bel}(x_k)\, \mathrm{d}x_k} \tag{6}
+\begin{aligned}
+\eta &= \frac{1}{p(z_k \mid z_{1:k-1},\, u_{1:k})} \\
+&= \frac{1}{\int p(z_k \mid x_k)\, \overline{bel}(x_k)\, \mathrm{d}x_k}
+\end{aligned} \tag{6}
 $$
 
 En el ejemplo de la lección 2, en $k = 1$ ese denominador era $0.26$: la probabilidad

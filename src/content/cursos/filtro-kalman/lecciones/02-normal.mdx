@@ -23,7 +23,10 @@ updated: 2026-11-28
 La **distribución normal** (o gaussiana) de una variable escalar $X$ tiene esta densidad:
 
 $$
-p(x) = \mathcal{N}(x;\, \mu, \sigma^2) = \frac{1}{\sqrt{2\pi\sigma^2}} \exp\!\left[-\frac{(x - \mu)^2}{2\sigma^2}\right] \tag{1}
+\begin{aligned}
+p(x) &= \mathcal{N}(x;\, \mu, \sigma^2) \\
+&= \frac{1}{\sqrt{2\pi\sigma^2}} \exp\!\left[-\frac{(x - \mu)^2}{2\sigma^2}\right]
+\end{aligned} \tag{1}
 $$
 
 Solo tiene dos parámetros:
@@ -60,9 +63,12 @@ Con el cambio de variable $t = (x - \mu)/(\sqrt{2}\,\sigma)$, se tiene
 $\mathrm{d}x = \sqrt{2}\,\sigma\, \mathrm{d}t$ y el exponente queda $-t^2$:
 
 $$
+\begin{aligned}
 \int_{-\infty}^{\infty} \mathcal{N}(x;\, \mu, \sigma^2)\, \mathrm{d}x
-= \frac{1}{\sqrt{\pi}} \int_{-\infty}^{\infty} e^{-t^2}\, \mathrm{d}t
-= \frac{2}{\sqrt{\pi}} \int_0^{\infty} e^{-t^2}\, \mathrm{d}t = \operatorname{erf}(\infty) = 1
+&= \frac{1}{\sqrt{\pi}} \int_{-\infty}^{\infty} e^{-t^2}\, \mathrm{d}t \\
+&= \frac{2}{\sqrt{\pi}} \int_0^{\infty} e^{-t^2}\, \mathrm{d}t \\
+&= \operatorname{erf}(\infty) = 1
+\end{aligned}
 $$
 
 Aquí se usa la **integral de Gauss**, $\int_{-\infty}^{\infty} e^{-t^2}\, \mathrm{d}t = \sqrt{\pi}$.
@@ -74,8 +80,10 @@ Con el mismo cambio de variable, $x = \mu$ corresponde a $t = 0$ y $x = \mu + \s
 corresponde a $t = 1/\sqrt{2}$:
 
 $$
-P(\mu < X < \mu + \sigma) = \frac{1}{\sqrt{\pi}} \int_0^{1/\sqrt{2}} e^{-t^2}\, \mathrm{d}t
-= \frac{1}{2} \operatorname{erf}\!\left(\frac{1}{\sqrt{2}}\right) \approx 0.341 \tag{4}
+\begin{aligned}
+P(\mu < X < \mu + \sigma) &= \frac{1}{\sqrt{\pi}} \int_0^{1/\sqrt{2}} e^{-t^2}\, \mathrm{d}t \\
+&= \frac{1}{2} \operatorname{erf}\!\left(\frac{1}{\sqrt{2}}\right) \approx 0.341
+\end{aligned} \tag{4}
 $$
 
 El resultado **no depende** de $\mu$ ni de $\sigma$: en cualquier gaussiana, el 34.1 % de la
@@ -120,9 +128,12 @@ las definiciones de la lección 1.
 Con $t = (x - \mu)/(\sqrt{2}\,\sigma)$, es decir $x = \mu + \sqrt{2}\,\sigma t$:
 
 $$
-E[X] = \frac{1}{\sqrt{\pi}} \int_{-\infty}^{\infty} (\mu + \sqrt{2}\,\sigma t)\, e^{-t^2}\, \mathrm{d}t
-= \mu \underbrace{\frac{1}{\sqrt{\pi}} \int e^{-t^2}\, \mathrm{d}t}_{1}
-+ \sqrt{\tfrac{2}{\pi}}\,\sigma \underbrace{\int t\, e^{-t^2}\, \mathrm{d}t}_{0} = \mu
+\begin{aligned}
+E[X] &= \frac{1}{\sqrt{\pi}} \int_{-\infty}^{\infty} (\mu + \sqrt{2}\,\sigma t)\, e^{-t^2}\, \mathrm{d}t \\
+&= \mu \underbrace{\frac{1}{\sqrt{\pi}} \int e^{-t^2}\, \mathrm{d}t}_{1} \\
+&\quad + \sqrt{\tfrac{2}{\pi}}\,\sigma \underbrace{\int t\, e^{-t^2}\, \mathrm{d}t}_{0} \\
+&= \mu
+\end{aligned}
 $$
 
 La segunda integral es 0 porque $t\, e^{-t^2}$ es impar: el área de la izquierda cancela
@@ -142,7 +153,12 @@ $$
 Integrando por partes ($u = t$, $\mathrm{d}v = t\, e^{-t^2}\, \mathrm{d}t$, $v = -\tfrac{1}{2} e^{-t^2}$):
 
 $$
-\int_{-\infty}^{\infty} t^2 e^{-t^2}\, \mathrm{d}t = \Big[-\tfrac{t}{2} e^{-t^2}\Big]_{-\infty}^{\infty} + \frac{1}{2} \int_{-\infty}^{\infty} e^{-t^2}\, \mathrm{d}t = 0 + \frac{\sqrt{\pi}}{2}
+\begin{aligned}
+\int_{-\infty}^{\infty} t^2 e^{-t^2}\, \mathrm{d}t
+&= \Big[-\tfrac{t}{2} e^{-t^2}\Big]_{-\infty}^{\infty} \\
+&\quad + \frac{1}{2} \int_{-\infty}^{\infty} e^{-t^2}\, \mathrm{d}t \\
+&= 0 + \frac{\sqrt{\pi}}{2}
+\end{aligned}
 $$
 
 Entonces $Var[X] = \dfrac{2\sigma^2}{\sqrt{\pi}} \cdot \dfrac{\sqrt{\pi}}{2} = \sigma^2$.

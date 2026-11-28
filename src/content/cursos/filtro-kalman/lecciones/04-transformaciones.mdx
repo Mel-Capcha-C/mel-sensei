@@ -30,7 +30,11 @@ intervalo correspondiente $[x, x + \mathrm{d}x]$:
 
 $$
 \boxed{\;p(y)\, \lvert\mathrm{d}y\rvert = p(x)\, \lvert\mathrm{d}x\rvert\;}
-\qquad\Longrightarrow\qquad
+$$
+
+y, despejando,
+
+$$
 p(y) = p(x) \left\lvert \frac{\mathrm{d}x}{\mathrm{d}y} \right\rvert \tag{1}
 $$
 
@@ -53,9 +57,11 @@ Para $y = ax + b$ (con $a \ne 0$), la media y la varianza salen directamente de 
 linealidad de la esperanza:
 
 $$
-\mu_y = E[aX + b] = a\mu_x + b,
-\qquad
-\sigma_y^2 = E[(aX + b - a\mu_x - b)^2] = a^2 E[(X - \mu_x)^2] = a^2 \sigma_x^2 \tag{2}
+\begin{aligned}
+\mu_y &= E[aX + b] = a\mu_x + b \\
+\sigma_y^2 &= E[(aX + b - a\mu_x - b)^2] \\
+&= a^2 E[(X - \mu_x)^2] = a^2 \sigma_x^2
+\end{aligned} \tag{2}
 $$
 
 La media se **escala y se traslada**; la varianza solo se **escala** (por $a^2$).
@@ -64,9 +70,11 @@ Además, $Y$ **sigue siendo gaussiana**. Con la ecuación (1), $x = (y - b)/a$ y
 $\lvert\mathrm{d}x/\mathrm{d}y\rvert = 1/\lvert a\rvert$:
 
 $$
-p(y) = \frac{1}{\lvert a\rvert} \frac{1}{\sqrt{2\pi\sigma_x^2}} \exp\!\left[-\frac{\left(\frac{y - b}{a} - \mu_x\right)^2}{2\sigma_x^2}\right]
-= \frac{1}{\sqrt{2\pi a^2\sigma_x^2}} \exp\!\left[-\frac{(y - a\mu_x - b)^2}{2a^2\sigma_x^2}\right]
-= \mathcal{N}(y;\, a\mu_x + b,\, a^2\sigma_x^2)
+\begin{aligned}
+p(y) &= \frac{1}{\lvert a\rvert} \frac{1}{\sqrt{2\pi\sigma_x^2}} \exp\!\left[-\frac{\left(\frac{y - b}{a} - \mu_x\right)^2}{2\sigma_x^2}\right] \\
+&= \frac{1}{\sqrt{2\pi a^2\sigma_x^2}} \exp\!\left[-\frac{(y - a\mu_x - b)^2}{2a^2\sigma_x^2}\right] \\
+&= \mathcal{N}(y;\, a\mu_x + b,\, a^2\sigma_x^2)
+\end{aligned}
 $$
 
 ## Varias variables: el jacobiano
@@ -78,7 +86,7 @@ $\mathbf{J} = \partial \mathbf{g} / \partial \mathbf{x}$, la matriz de derivadas
 
 $$
 p(\mathbf{y})\, \mathrm{d}^n\mathbf{y} = p(\mathbf{x})\, \mathrm{d}^n\mathbf{x}
-\qquad\Longrightarrow\qquad
+\;\Longrightarrow\;
 p(\mathbf{y}) = \frac{p(\mathbf{x})}{\lvert\det \mathbf{J}\rvert} \tag{3}
 $$
 
@@ -98,8 +106,10 @@ Para la covarianza, $\mathbf{Y} - \boldsymbol{\mu}_y = \mathbf{A}(\mathbf{X} - \
 invierte el orden, $(\mathbf{A}\mathbf{v})^T = \mathbf{v}^T\mathbf{A}^T$:
 
 $$
-\boldsymbol{\Sigma}_y = E\!\left[\mathbf{A}(\mathbf{X} - \boldsymbol{\mu}_x)(\mathbf{X} - \boldsymbol{\mu}_x)^T\mathbf{A}^T\right]
-= \mathbf{A}\, E\!\left[(\mathbf{X} - \boldsymbol{\mu}_x)(\mathbf{X} - \boldsymbol{\mu}_x)^T\right] \mathbf{A}^T
+\begin{aligned}
+\boldsymbol{\Sigma}_y &= E\!\left[\mathbf{A}(\mathbf{X} - \boldsymbol{\mu}_x)(\mathbf{X} - \boldsymbol{\mu}_x)^T\mathbf{A}^T\right] \\
+&= \mathbf{A}\, E\!\left[(\mathbf{X} - \boldsymbol{\mu}_x)(\mathbf{X} - \boldsymbol{\mu}_x)^T\right] \mathbf{A}^T
+\end{aligned}
 $$
 
 $$
@@ -122,15 +132,18 @@ correlacionadas:
 
 $$
 \boldsymbol{\Sigma}_x = \begin{bmatrix} 1 & 0 \\ 0 & 0.25 \end{bmatrix}
-\qquad (\sigma_p = 1 \text{ m},\ \sigma_v = 0.5 \text{ m/s})
 $$
+
+es decir, $\sigma_p = 1$ m y $\sigma_v = 0.5$ m/s.
 
 Si vuela $\Delta t = 1$ s a velocidad constante, la posición nueva es $p + v\,\Delta t$ y la velocidad
 no cambia:
 
 $$
-\mathbf{A} = \begin{bmatrix} 1 & \Delta t \\ 0 & 1 \end{bmatrix} = \begin{bmatrix} 1 & 1 \\ 0 & 1 \end{bmatrix},
-\qquad
+\mathbf{A} = \begin{bmatrix} 1 & \Delta t \\ 0 & 1 \end{bmatrix} = \begin{bmatrix} 1 & 1 \\ 0 & 1 \end{bmatrix}
+$$
+
+$$
 \boldsymbol{\Sigma}_y = \mathbf{A}\boldsymbol{\Sigma}_x\mathbf{A}^T = \begin{bmatrix} 1.25 & 0.25 \\ 0.25 & 0.25 \end{bmatrix}
 $$
 
@@ -138,9 +151,14 @@ $$
 <summary>Ver el producto paso a paso</summary>
 
 $$
-\mathbf{A}\boldsymbol{\Sigma}_x = \begin{bmatrix} 1 & 1 \\ 0 & 1 \end{bmatrix}\begin{bmatrix} 1 & 0 \\ 0 & 0.25 \end{bmatrix} = \begin{bmatrix} 1 & 0.25 \\ 0 & 0.25 \end{bmatrix},
-\qquad
-(\mathbf{A}\boldsymbol{\Sigma}_x)\mathbf{A}^T = \begin{bmatrix} 1 & 0.25 \\ 0 & 0.25 \end{bmatrix}\begin{bmatrix} 1 & 0 \\ 1 & 1 \end{bmatrix} = \begin{bmatrix} 1.25 & 0.25 \\ 0.25 & 0.25 \end{bmatrix}
+\mathbf{A}\boldsymbol{\Sigma}_x = \begin{bmatrix} 1 & 1 \\ 0 & 1 \end{bmatrix}\begin{bmatrix} 1 & 0 \\ 0 & 0.25 \end{bmatrix} = \begin{bmatrix} 1 & 0.25 \\ 0 & 0.25 \end{bmatrix}
+$$
+
+$$
+\begin{aligned}
+(\mathbf{A}\boldsymbol{\Sigma}_x)\mathbf{A}^T &= \begin{bmatrix} 1 & 0.25 \\ 0 & 0.25 \end{bmatrix}\begin{bmatrix} 1 & 0 \\ 1 & 1 \end{bmatrix} \\
+&= \begin{bmatrix} 1.25 & 0.25 \\ 0.25 & 0.25 \end{bmatrix}
+\end{aligned}
 $$
 
 </details>
