@@ -1,0 +1,221 @@
+---
+title: "Deducción de la gaussiana multivariada"
+course: filtro-kalman
+order: 5
+duration: 30
+description: "De dónde sale 1/√det(2πΣ) · exp(−½ (x−μ)ᵀ Σ⁻¹ (x−μ)), paso a paso."
+objectives:
+  - Construir una gaussiana multivariada transformando gaussianas estándar independientes.
+  - Aplicar el cambio de variable con jacobiano para obtener su densidad.
+  - Justificar cada factor de la fórmula, incluido √det(2πΣ).
+prerequisites:
+  - "Lección 3: covarianza y la gaussiana multivariada"
+  - "Lección 4: funciones de variables aleatorias"
+  - Determinantes e inversas de matrices
+slides: filtro-kalman/deduccion-gaussiana
+materials:
+  - title: gaussiana.py
+    file: gaussiana.py
+    description: "La última sección comprueba numéricamente la deducción: la fórmula y el cambio de variable dan el mismo valor."
+  - title: Ejercicios con solución
+    file: ejercicios-parte1.md
+    description: "Los ejercicios 9 y 10 practican esta lección."
+updated: 2026-11-28
+---
+
+## El plan
+
+Queremos llegar a la fórmula de la lección 3:
+
+$$
+\mathcal{N}(\mathbf{x};\, \boldsymbol{\mu}, \boldsymbol{\Sigma}) =
+\frac{1}{\sqrt{\det(2\pi\boldsymbol{\Sigma})}}
+\exp\!\left[-\frac{1}{2} (\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu})\right]
+$$
+
+La idea es partir de lo más sencillo, $n$ gaussianas estándar independientes, y
+**transformarlas linealmente** hasta tener cualquier media y cualquier covarianza. Con la
+regla del cambio de variable de la lección 4, la densidad aparece sola.
+
+## Paso 1: n gaussianas estándar independientes
+
+Sea $\mathbf{z} = [z_1, \dots, z_n]^T$, con cada $z_i \sim \mathcal{N}(0, 1)$ e independientes. Por la
+independencia, la densidad conjunta es el producto:
+
+$$
+p(\mathbf{z}) = \prod_{i=1}^{n} \frac{1}{\sqrt{2\pi}}\, e^{-z_i^2/2}
+= \frac{1}{(2\pi)^{n/2}} \exp\!\left(-\frac{1}{2} \sum_{i=1}^{n} z_i^2\right)
+= \frac{1}{(2\pi)^{n/2}} \exp\!\left(-\frac{1}{2}\, \mathbf{z}^T\mathbf{z}\right) \tag{1}
+$$
+
+Su media es $\mathbf{0}$ y su covarianza es la identidad $\mathbf{I}$: cada $z_i$ tiene varianza 1 y las
+covarianzas son 0.
+
+## Paso 2: una transformación lineal
+
+Definimos
+
+$$
+\mathbf{x} = \boldsymbol{\mu} + \mathbf{L}\mathbf{z} \tag{2}
+$$
+
+con $\mathbf{L}$ una matriz $n \times n$ invertible. Por las ecuaciones (4) y (5) de la lección 4:
+
+$$
+E[\mathbf{x}] = \boldsymbol{\mu} + \mathbf{L}\,E[\mathbf{z}] = \boldsymbol{\mu},
+\qquad
+Cov[\mathbf{x}] = \mathbf{L}\, \mathbf{I}\, \mathbf{L}^T = \mathbf{L}\mathbf{L}^T
+$$
+
+Para obtener una covarianza dada $\boldsymbol{\Sigma}$, basta elegir $\mathbf{L}$ con
+
+$$
+\boxed{\;\boldsymbol{\Sigma} = \mathbf{L}\mathbf{L}^T\;} \tag{3}
+$$
+
+Esa $\mathbf{L}$ siempre existe si $\boldsymbol{\Sigma}$ es simétrica y definida positiva, como toda matriz de
+covarianza de una gaussiana no degenerada. Una opción es la **descomposición de Cholesky**, con
+$\mathbf{L}$ triangular inferior. Otra es $\mathbf{L} = \mathbf{V}\boldsymbol{\Lambda}^{1/2}$, con los autovectores $\mathbf{V}$ y los autovalores
+$\boldsymbol{\Lambda}$ de $\boldsymbol{\Sigma}$.
+
+<Callout type="idea" title="Geométricamente">
+$\mathbf{z}$ es una nube de puntos redonda. $\mathbf{L}$ la estira y la gira hasta convertirla en la elipse de
+$\boldsymbol{\Sigma}$, y $\boldsymbol{\mu}$ la traslada a su centro. Puedes verlo en la aplicación de más abajo.
+</Callout>
+
+## Paso 3: el cambio de variable
+
+La transformación (2) es biyectiva porque $\mathbf{L}$ es invertible. Su inversa es
+
+$$
+\mathbf{z} = \mathbf{L}^{-1}(\mathbf{x} - \boldsymbol{\mu}) \tag{4}
+$$
+
+El jacobiano de $\mathbf{x} = \boldsymbol{\mu} + \mathbf{L}\mathbf{z}$ es $\mathbf{L}$, así que $\mathrm{d}^n\mathbf{x} = \lvert\det\mathbf{L}\rvert\, \mathrm{d}^n\mathbf{z}$. Por la
+regla de la lección 4, $p(\mathbf{x})\, \mathrm{d}^n\mathbf{x} = p(\mathbf{z})\, \mathrm{d}^n\mathbf{z}$:
+
+$$
+p(\mathbf{x}) = \frac{p(\mathbf{z})}{\lvert\det\mathbf{L}\rvert}
+= \frac{1}{(2\pi)^{n/2}\, \lvert\det\mathbf{L}\rvert} \exp\!\left(-\frac{1}{2}\, \mathbf{z}^T\mathbf{z}\right),
+\qquad \mathbf{z} = \mathbf{L}^{-1}(\mathbf{x} - \boldsymbol{\mu}) \tag{5}
+$$
+
+Solo falta escribir el exponente y la constante en función de $\boldsymbol{\Sigma}$.
+
+## Paso 4: el exponente
+
+Sustituimos (4) y usamos $(\mathbf{M}\mathbf{v})^T = \mathbf{v}^T\mathbf{M}^T$:
+
+$$
+\mathbf{z}^T\mathbf{z} = \left[\mathbf{L}^{-1}(\mathbf{x} - \boldsymbol{\mu})\right]^T \left[\mathbf{L}^{-1}(\mathbf{x} - \boldsymbol{\mu})\right]
+= (\mathbf{x} - \boldsymbol{\mu})^T \left(\mathbf{L}^{-1}\right)^T \mathbf{L}^{-1} (\mathbf{x} - \boldsymbol{\mu})
+$$
+
+Ahora, $(\mathbf{L}^{-1})^T\mathbf{L}^{-1} = (\mathbf{L}^T)^{-1}\mathbf{L}^{-1} = (\mathbf{L}\mathbf{L}^T)^{-1} = \boldsymbol{\Sigma}^{-1}$ <Ayuda>Se usan dos propiedades: la inversa de la transpuesta es la transpuesta de la inversa, $(\mathbf{L}^{-1})^T = (\mathbf{L}^T)^{-1}$, y la inversa de un producto invierte el orden, $(\mathbf{M}\mathbf{N})^{-1} = \mathbf{N}^{-1}\mathbf{M}^{-1}$. Con $\mathbf{M} = \mathbf{L}$ y $\mathbf{N} = \mathbf{L}^T$: $(\mathbf{L}\mathbf{L}^T)^{-1} = (\mathbf{L}^T)^{-1}\mathbf{L}^{-1}$.</Ayuda>, así que
+
+$$
+\boxed{\;\mathbf{z}^T\mathbf{z} = (\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu})\;} \tag{6}
+$$
+
+Esta cantidad es la **distancia de Mahalanobis** al cuadrado: mide qué tan lejos está
+$\mathbf{x}$ de la media, contando en desviaciones típicas en cada dirección.
+
+## Paso 5: la constante
+
+Como $\det(\mathbf{L}^T) = \det\mathbf{L}$ y el determinante de un producto es el producto de determinantes:
+
+$$
+\det\boldsymbol{\Sigma} = \det(\mathbf{L}\mathbf{L}^T) = (\det\mathbf{L})^2
+\qquad\Longrightarrow\qquad
+\lvert\det\mathbf{L}\rvert = \sqrt{\det\boldsymbol{\Sigma}}
+$$
+
+Y como $2\pi\boldsymbol{\Sigma}$ multiplica cada una de las $n$ filas de $\boldsymbol{\Sigma}$ por $2\pi$,
+$\det(2\pi\boldsymbol{\Sigma}) = (2\pi)^n \det\boldsymbol{\Sigma}$. Entonces:
+
+$$
+(2\pi)^{n/2}\, \lvert\det\mathbf{L}\rvert = \sqrt{(2\pi)^n \det\boldsymbol{\Sigma}} = \sqrt{\det(2\pi\boldsymbol{\Sigma})} \tag{7}
+$$
+
+## El resultado
+
+Sustituyendo (6) y (7) en (5):
+
+$$
+\boxed{\;p(\mathbf{x}) = \frac{1}{\sqrt{\det(2\pi\boldsymbol{\Sigma})}} \exp\!\left[-\frac{1}{2} (\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu})\right] = \mathcal{N}(\mathbf{x};\, \boldsymbol{\mu}, \boldsymbol{\Sigma})\;}
+$$
+
+Cada factor tiene un origen claro:
+
+| Factor | De dónde sale |
+|---|---|
+| $(\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu})$ | la suma $\sum z_i^2$ de las gaussianas estándar, vista desde $\mathbf{x}$ |
+| $(2\pi)^{n/2}$ | un $\sqrt{2\pi}$ por cada una de las $n$ gaussianas estándar |
+| $\sqrt{\det\boldsymbol{\Sigma}}$ | el jacobiano: cuánto estira $\mathbf{L}$ el volumen, para que el total siga siendo 1 |
+
+**Comprobación con n = 1.** Con $\boldsymbol{\Sigma} = [\sigma^2]$: $\det(2\pi\sigma^2) = 2\pi\sigma^2$ y $\boldsymbol{\Sigma}^{-1} = 1/\sigma^2$.
+Se recupera $\frac{1}{\sqrt{2\pi\sigma^2}}\exp\!\left[-\frac{(x - \mu)^2}{2\sigma^2}\right]$, la normal de la lección 2.
+
+## Caso 2D, explícito
+
+Con $\boldsymbol{\Sigma} = \begin{bmatrix} \sigma_x^2 & \rho\sigma_x\sigma_y \\ \rho\sigma_x\sigma_y & \sigma_y^2 \end{bmatrix}$:
+
+$$
+\det\boldsymbol{\Sigma} = \sigma_x^2\sigma_y^2(1 - \rho^2),
+\qquad
+\boldsymbol{\Sigma}^{-1} = \frac{1}{\sigma_x^2\sigma_y^2(1 - \rho^2)} \begin{bmatrix} \sigma_y^2 & -\rho\sigma_x\sigma_y \\ -\rho\sigma_x\sigma_y & \sigma_x^2 \end{bmatrix}
+$$
+
+y la fórmula general queda como la clásica normal bivariada:
+
+$$
+p(x, y) = \frac{1}{2\pi\sigma_x\sigma_y\sqrt{1 - \rho^2}}
+\exp\!\left\{-\frac{1}{2(1 - \rho^2)}\left[\frac{(x - \mu_x)^2}{\sigma_x^2} - \frac{2\rho(x - \mu_x)(y - \mu_y)}{\sigma_x\sigma_y} + \frac{(y - \mu_y)^2}{\sigma_y^2}\right]\right\}
+$$
+
+Con $\rho = 0$ se separa en el producto de dos normales: covarianza cero implica
+independencia **en la gaussiana**.
+
+## Un ejemplo con números
+
+Para $\boldsymbol{\mu} = \mathbf{0}$ y $\boldsymbol{\Sigma} = \begin{bmatrix} 1 & 1.5 \\ 1.5 & 3 \end{bmatrix}$:
+
+- Cholesky: $\mathbf{L} = \begin{bmatrix} 1 & 0 \\ 1.5 & 0.866 \end{bmatrix}$ <Ayuda>Se busca $\mathbf{L} = \begin{bmatrix} a & 0 \\ b & c \end{bmatrix}$ con $\mathbf{L}\mathbf{L}^T = \begin{bmatrix} a^2 & ab \\ ab & b^2 + c^2 \end{bmatrix} = \boldsymbol{\Sigma}$. Entonces $a = 1$, $b = 1.5$ y $c = \sqrt{3 - 2.25} = \sqrt{0.75} \approx 0.866$.</Ayuda>
+- $\det\boldsymbol{\Sigma} = 3 - 1.5^2 = 0.75$, y $\lvert\det\mathbf{L}\rvert = 0.866 = \sqrt{0.75}$
+- $\boldsymbol{\Sigma}^{-1} = \frac{1}{0.75}\begin{bmatrix} 3 & -1.5 \\ -1.5 & 1 \end{bmatrix} = \begin{bmatrix} 4 & -2 \\ -2 & 1.333 \end{bmatrix}$
+
+Evaluamos la densidad en $\mathbf{x} = [1, 2]^T$ de las dos formas:
+
+| Con la fórmula | Por cambio de variable |
+|---|---|
+| $(\mathbf{x} - \boldsymbol{\mu})^T\boldsymbol{\Sigma}^{-1}(\mathbf{x} - \boldsymbol{\mu}) = 1.333$ <Ayuda>$\boldsymbol{\Sigma}^{-1}\mathbf{x} = [4 - 4,\; -2 + 2.667]^T = [0,\; 0.667]^T$, y al multiplicar por $\mathbf{x}^T$: $1(0) + 2(0.667) = 1.333$.</Ayuda> | $\mathbf{z} = \mathbf{L}^{-1}\mathbf{x} = [1,\; 0.577]^T$ <Ayuda>Se resuelve $\mathbf{L}\mathbf{z} = \mathbf{x}$ por sustitución: $z_1 = 1$, y $1.5 z_1 + 0.866 z_2 = 2$, así que $z_2 = 0.5/0.866 \approx 0.577$.</Ayuda>, $\mathbf{z}^T\mathbf{z} = 1.333$ |
+| $\sqrt{\det(2\pi\boldsymbol{\Sigma})} = 2\pi\sqrt{0.75} = 5.441$ | $(2\pi)^{2/2}\lvert\det\mathbf{L}\rvert = 2\pi(0.866) = 5.441$ |
+| $p(\mathbf{x}) = e^{-1.333/2}/5.441 = 0.0944$ | $p(\mathbf{x}) = 0.0944$ |
+
+## Aplicación interactiva
+
+Los puntos azules son las muestras de $\mathbf{z}$ (una nube redonda, $\boldsymbol{\Sigma}_z = \mathbf{I}$). Los dorados son
+$\mathbf{x} = \mathbf{L}\mathbf{z}$. Elige «L para Σ = [1 1.5; 1.5 3]» y comprueba que $\mathbf{L}\mathbf{I}\mathbf{L}^T$ da esa matriz.
+
+<EllipseLab transform presets="chol" sx={1} sy={1} rho={0} A={[1, 0, 1.5, 0.866]} range={5} />
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="En la fórmula de la gaussiana multivariada, ¿de dónde sale el factor √det Σ?"
+  options={[
+    'De la suma de los cuadrados z_i²',
+    'Del jacobiano del cambio de variable x = μ + L z',
+    'De la integral de Gauss',
+    'De la media μ',
+  ]}
+  answer={1}
+  explanation="|det L| = √det Σ mide cuánto estira L el volumen. Para que la probabilidad total siga siendo 1, la densidad se divide por ese factor."
+/>
+
+<Quiz
+  question="Si Σ = diag(4, 9), ¿cuánto vale √det(2πΣ)?"
+  options={['2π · 6', '2π · 13', '√(2π) · 6', '36']}
+  answer={0}
+  explanation="det(2πΣ) = (2π)² · 4 · 9, así que √det(2πΣ) = 2π · √36 = 2π · 6 ≈ 37.7."
+/>

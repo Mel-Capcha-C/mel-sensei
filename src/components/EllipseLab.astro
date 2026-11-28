@@ -1,0 +1,188 @@
+---
+// Interactive 2D Gaussian: choose σx, σy, ρ and see Σ, its 1σ/2σ ellipses and sample points.
+// With transform=true, a matrix A maps every point (Y = A X) and the new covariance A Σ Aᵀ is drawn on top.
+// Self-contained: if the script fails, only this box shows an error.
+interface Props {
+  sx?: number; sy?: number; rho?: number;
+  transform?: boolean;
+  A?: [number, number, number, number];
+  range?: number;
+  presets?: 'cov' | 'linear' | 'chol';
+}
+const { sx = 1, sy = Math.sqrt(3), rho = 0, transform = false, A = [1, 0, 0, 1], range = 5, presets = transform ? 'linear' : 'cov' } = Astro.props;
+const presetList = {
+  cov: [
+    { label: 'Σ = [1 0; 0 3]', set: { sx: 1, sy: Math.sqrt(3), rho: 0 } },
+    { label: 'Σ = [1 1.5; 1.5 3]', set: { sx: 1, sy: Math.sqrt(3), rho: 1.5 / Math.sqrt(3) } },
+    { label: 'Σ = [1 −1.5; −1.5 3]', set: { sx: 1, sy: Math.sqrt(3), rho: -1.5 / Math.sqrt(3) } },
+  ],
+  linear: [
+    { label: 'Identidad', set: { A: [1, 0, 0, 1] } },
+    { label: 'Velocidad constante [1 1; 0 1]', set: { A: [1, 1, 0, 1] } },
+    { label: 'Escala ×2', set: { A: [2, 0, 0, 2] } },
+    { label: 'Rotación 45°', set: { A: [0.7071, -0.7071, 0.7071, 0.7071] } },
+  ],
+  chol: [
+    { label: 'Identidad', set: { A: [1, 0, 0, 1] } },
+    { label: 'L para Σ = [1 1.5; 1.5 3]', set: { A: [1, 0, 1.5, 0.866] } },
+    { label: 'L para Σ = diag(4, 1)', set: { A: [2, 0, 0, 1] } },
+  ],
+}[presets];
+const chol = presets === 'chol';
+const names = chol ? { x: 'z', A: 'L', y: 'x' } : { x: 'X', A: 'A', y: 'Y' };
+---
+<div class="el" data-ellipse-lab data-sx={sx} data-sy={sy} data-rho={rho} data-transform={String(transform)} data-a={A.join(',')} data-range={range} data-names={`${names.x},${names.A},${names.y}`}>
+  <p class="el-label">Aplicación interactiva</p>
+  <div class="el-body">
+    <svg class="el-chart" viewBox="0 0 400 400" role="img" aria-label="Puntos de una gaussiana 2D con sus elipses de 1σ y 2σ"></svg>
+    <div class="el-side">
+      <fieldset>
+        <legend>{transform ? `Distribución de ${names.x}` : 'Distribución'}</legend>
+        <label><span>σx</span> <output data-o="sx"></output><input type="range" min="0.2" max="2.5" step="0.05" data-k="sx" /></label>
+        <label><span>σy</span> <output data-o="sy"></output><input type="range" min="0.2" max="2.5" step="0.05" data-k="sy" /></label>
+        <label><span>Correlación ρ</span> <output data-o="rho"></output><input type="range" min="-0.95" max="0.95" step="0.05" data-k="rho" /></label>
+      </fieldset>
+      {transform && (
+        <fieldset>
+          <legend>Matriz {names.A} ({names.y} = {names.A} {names.x})</legend>
+          <div class="amat">
+            {['a11', 'a12', 'a21', 'a22'].map((k) => (
+              <label><span>{{ a11: 'a₁₁', a12: 'a₁₂', a21: 'a₂₁', a22: 'a₂₂' }[k]}</span><input type="number" min="-3" max="3" step="0.1" data-a={k} /></label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <div class="mats" aria-live="polite"></div>
+    </div>
+  </div>
+  <div class="el-presets">
+    <span>Ejemplos:</span>
+    {presetList.map((p) => <button type="button" class="btn" data-preset={JSON.stringify(p.set)}>{p.label}</button>)}
+  </div>
+  <p class="el-note">
+    Elipse continua: 1σ (contiene el 39.3 % de los puntos). Discontinua: 2σ (86.5 %).
+    {transform && ` Azul: ${names.x}. Dorado: ${names.y} = ${names.A} ${names.x}.`}
+  </p>
+  <p class="el-error" hidden>La aplicación no se pudo cargar. El resto de la lección funciona con normalidad.</p>
+  <noscript><p>Esta aplicación necesita JavaScript.</p></noscript>
+</div>
+
+<script>
+  type M2 = [number, number, number, number]; // row-major [a b; c d]
+  const NS = 'http://www.w3.org/2000/svg';
+  const mul = (p: M2, q: M2): M2 => [p[0] * q[0] + p[1] * q[2], p[0] * q[1] + p[1] * q[3], p[2] * q[0] + p[3] * q[2], p[2] * q[1] + p[3] * q[3]];
+  const tr = (p: M2): M2 => [p[0], p[2], p[1], p[3]];
+  const det = (p: M2) => p[0] * p[3] - p[1] * p[2];
+  // Deterministic standard-normal samples (mulberry32 + Box–Muller) so the picture is stable
+  const samples = (() => {
+    let s = 12345;
+    const r = () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    return Array.from({ length: 350 }, () => { const u = r() || 1e-9, v = r(); const m = Math.sqrt(-2 * Math.log(u)); return [m * Math.cos(2 * Math.PI * v), m * Math.sin(2 * Math.PI * v)]; });
+  })();
+  const f = (v: number) => (Math.abs(v) < 0.005 ? '0' : v.toFixed(2));
+
+  document.querySelectorAll<HTMLElement>('[data-ellipse-lab]').forEach((root) => {
+    try {
+      const d = root.dataset;
+      const st = { sx: Number(d.sx), sy: Number(d.sy), rho: Number(d.rho), A: d.a!.split(',').map(Number) as M2 };
+      const transform = d.transform === 'true', R = Number(d.range);
+      const [nx, nA, ny] = (d.names ?? 'X,A,Y').split(',');
+      const svg = root.querySelector('svg')!, mats = root.querySelector<HTMLElement>('.mats')!;
+      const S = 400, px = (x: number) => S / 2 + (x / R) * (S / 2), py = (y: number) => S / 2 - (y / R) * (S / 2);
+      const el = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+        const e = document.createElementNS(NS, tag);
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+        if (text !== undefined) e.textContent = text;
+        return e;
+      };
+      const ellipse = (C: M2, k: number, cls: string) => {
+        // eigen-decomposition of the symmetric 2x2 covariance
+        const a = C[0], b = C[1], c = C[3];
+        const m = (a + c) / 2, q = Math.sqrt(((a - c) / 2) ** 2 + b * b);
+        const l1 = m + q, l2 = Math.max(m - q, 0);
+        // eigenvector of l1 is (b, l1 - a); with b = 0 the axes are the coordinate axes
+        const theta = b === 0 ? (a >= c ? 0 : Math.PI / 2) : Math.atan2(l1 - a, b);
+        let path = '';
+        for (let i = 0; i <= 72; i++) {
+          const t = (i / 72) * 2 * Math.PI, ex = k * Math.sqrt(l1) * Math.cos(t), ey = k * Math.sqrt(l2) * Math.sin(t);
+          const x = ex * Math.cos(theta) - ey * Math.sin(theta), y = ex * Math.sin(theta) + ey * Math.cos(theta);
+          path += `${i ? ' L' : 'M'}${px(x).toFixed(1)} ${py(y).toFixed(1)}`;
+        }
+        svg.appendChild(el('path', { d: path + ' Z', class: cls }));
+      };
+      const matHtml = (name: string, M: M2, cls = '') =>
+        `<div class="mat ${cls}"><span class="mname">${name}</span><span class="br">[</span><span class="cells"><span>${f(M[0])}</span><span>${f(M[1])}</span><span>${f(M[2])}</span><span>${f(M[3])}</span></span><span class="br">]</span></div>`;
+
+      const draw = () => {
+        const c = st.rho * st.sx * st.sy;
+        const Sx: M2 = [st.sx ** 2, c, c, st.sy ** 2];
+        const L: M2 = [st.sx, 0, st.rho * st.sy, st.sy * Math.sqrt(1 - st.rho ** 2)]; // Cholesky of Sx
+        svg.replaceChildren();
+        for (let g = -Math.floor(R); g <= R; g++) {
+          svg.appendChild(el('line', { x1: px(g), x2: px(g), y1: 0, y2: S, class: g === 0 ? 'axis' : 'grid' }));
+          svg.appendChild(el('line', { y1: py(g), y2: py(g), x1: 0, x2: S, class: g === 0 ? 'axis' : 'grid' }));
+        }
+        const pts = samples.map(([z1, z2]) => [L[0] * z1, L[2] * z1 + L[3] * z2]);
+        pts.forEach(([x, y]) => svg.appendChild(el('circle', { cx: px(x), cy: py(y), r: 2.2, class: 'pt' })));
+        ellipse(Sx, 1, 'e1'); ellipse(Sx, 2, 'e2');
+        let html = matHtml('Σ =', Sx) + `<p class="m-note">det Σ = ${f(det(Sx))}</p>`;
+        if (transform) {
+          const A = st.A, Sy = mul(mul(A, Sx), tr(A));
+          pts.forEach(([x, y]) => svg.appendChild(el('circle', { cx: px(A[0] * x + A[1] * y), cy: py(A[2] * x + A[3] * y), r: 2.2, class: 'pt2' })));
+          ellipse(Sy, 1, 'e1 t'); ellipse(Sy, 2, 'e2 t');
+          const ry = Sy[1] / Math.sqrt(Sy[0] * Sy[3] || 1);
+          html = matHtml(`Σ<sub>${nx}</sub> =`, Sx) + matHtml(`${nA} =`, A) + matHtml(`${nA} Σ<sub>${nx}</sub> ${nA}ᵀ =`, Sy, 'gold') + `<p class="m-note">Correlación de ${ny}: ρ = ${f(ry)}</p>`;
+        }
+        mats.innerHTML = html;
+        root.querySelectorAll<HTMLInputElement>('input[data-k]').forEach((i) => { i.value = String(st[i.dataset.k as 'sx']); });
+        root.querySelectorAll<HTMLOutputElement>('output[data-o]').forEach((o) => { o.textContent = Number(st[o.dataset.o as 'sx']).toFixed(2); });
+        root.querySelectorAll<HTMLInputElement>('input[data-a]').forEach((i) => { i.value = String(st.A[['a11', 'a12', 'a21', 'a22'].indexOf(i.dataset.a!)]); });
+      };
+      root.querySelectorAll<HTMLInputElement>('input[data-k]').forEach((i) => i.addEventListener('input', () => { st[i.dataset.k as 'sx'] = Number(i.value); draw(); }));
+      root.querySelectorAll<HTMLInputElement>('input[data-a]').forEach((i) => i.addEventListener('change', () => {
+        const v = Number(i.value); if (Number.isFinite(v)) st.A[['a11', 'a12', 'a21', 'a22'].indexOf(i.dataset.a!)] = Math.max(-3, Math.min(3, v)); draw();
+      }));
+      root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+        const p = JSON.parse(b.dataset.preset!); Object.assign(st, p); if (p.A) st.A = [...p.A] as M2; draw();
+      }));
+      draw();
+    } catch (e) {
+      root.querySelector<HTMLElement>('.el-error')!.hidden = false;
+      console.error(e);
+    }
+  });
+</script>
+
+<style>
+  .el { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; display: grid; gap: 0.8rem; }
+  .el-label { margin: 0; font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+  .el-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+  @media (max-width: 620px) { .el-body { grid-template-columns: 1fr; } }
+  .el-chart { width: 100%; height: auto; display: block; background: var(--bg); border-radius: 8px; }
+  .el-chart :global(.grid) { stroke: var(--line); stroke-width: 0.6; }
+  .el-chart :global(.axis) { stroke: var(--muted); stroke-width: 1; }
+  .el-chart :global(.pt) { fill: var(--accent); opacity: 0.45; }
+  .el-chart :global(.pt2) { fill: var(--gold); opacity: 0.55; }
+  .el-chart :global(.e1), .el-chart :global(.e2) { fill: none; stroke: var(--accent); stroke-width: 2.2; }
+  .el-chart :global(.e2) { stroke-dasharray: 6 5; }
+  .el-chart :global(.t) { stroke: var(--gold); }
+  .el-side { display: grid; gap: 0.8rem; min-width: 0; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 0.8rem 0.7rem; margin: 0; display: grid; gap: 0.45rem; min-width: 0; }
+  legend { font-size: var(--step--1); font-weight: 600; padding: 0 0.3rem; }
+  fieldset label { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 0.5rem; font-size: var(--step--1); }
+  fieldset input[type='range'] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+  .amat { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+  .amat label { grid-template-columns: auto 1fr; align-items: center; }
+  .amat input { width: 100%; font: inherit; font-family: var(--font-mono); padding: 0.2rem 0.3rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  output { font-family: var(--font-mono); font-weight: 600; }
+  .mats { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; font-family: var(--font-mono); font-size: var(--step--1); }
+  .mats :global(.mat) { display: inline-flex; align-items: center; gap: 0.3rem; }
+  .mats :global(.mname) { font-weight: 600; }
+  .mats :global(.br) { font-size: 2.2em; font-weight: 300; line-height: 1; color: var(--muted); }
+  .mats :global(.cells) { display: grid; grid-template-columns: auto auto; gap: 0 0.7rem; text-align: right; font-variant-numeric: tabular-nums; }
+  .mats :global(.gold .cells) { color: var(--gold); font-weight: 600; }
+  .mats :global(.m-note) { margin: 0; width: 100%; color: var(--muted); }
+  .el-presets { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; font-size: var(--step--1); color: var(--muted); }
+  .el-note { margin: 0; font-size: var(--step--1); color: var(--muted); }
+  .el-error { margin: 0; color: var(--red); }
+</style>

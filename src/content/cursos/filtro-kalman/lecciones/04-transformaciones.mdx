@@ -1,0 +1,212 @@
+---
+title: "Funciones de variables aleatorias"
+course: filtro-kalman
+order: 4
+duration: 30
+description: "Qué le pasa a una densidad al transformar la variable, y por qué una gaussiana transformada linealmente sigue siendo gaussiana."
+objectives:
+  - Aplicar la regla del cambio de variable p(y)|dy| = p(x)|dx|, también con jacobianos.
+  - Calcular la media y la covarianza de Y = AX + B a partir de las de X.
+  - Explicar por qué una transformación lineal puede crear correlación entre variables.
+prerequisites:
+  - "Lección 3: covarianza y la gaussiana multivariada"
+slides: filtro-kalman/transformaciones
+materials:
+  - title: Ejercicios con solución
+    file: ejercicios-parte1.md
+    description: "Los ejercicios 7 y 8 practican esta lección."
+updated: 2026-11-28
+---
+
+## La densidad no se copia
+
+Conocemos $p(x)$ y queremos la densidad de $y = g(x)$. Es tentador escribir $p(y) = p(x)$,
+pero es **incorrecto**.
+
+Con una variable continua no se puede asignar probabilidad a un valor exacto, solo a un
+intervalo. Si $g$ es **biyectiva** (a cada $x$ le corresponde un único $y$ y viceversa), la
+probabilidad de que $Y$ caiga en $[y, y + \mathrm{d}y]$ es la misma que la de que $X$ caiga en el
+intervalo correspondiente $[x, x + \mathrm{d}x]$:
+
+$$
+\boxed{\;p(y)\, \lvert\mathrm{d}y\rvert = p(x)\, \lvert\mathrm{d}x\rvert\;}
+\qquad\Longrightarrow\qquad
+p(y) = p(x) \left\lvert \frac{\mathrm{d}x}{\mathrm{d}y} \right\rvert \tag{1}
+$$
+
+El valor absoluto hace falta cuando $g$ es decreciente (por ejemplo, $y = -x$): la densidad
+nunca puede ser negativa.
+
+<Callout type="idea" title="Como una masa que se deforma">
+Imagina la probabilidad como una masa repartida sobre el eje $x$. Si estiras el eje al
+doble, la misma masa ocupa el doble de espacio y su densidad baja a la mitad. La
+probabilidad total sigue siendo 1.
+</Callout>
+
+**Ejemplo.** $X$ es uniforme en $[0, 1]$, con $p(x) = 1$. Para $y = 2x$, se tiene
+$x = y/2$ y $\mathrm{d}x/\mathrm{d}y = 1/2$, así que $p(y) = 1 \cdot \tfrac{1}{2} = \tfrac{1}{2}$ en $[0, 2]$.
+Si hubiéramos copiado $p(y) = p(x) = 1$, el área total sería 2.
+
+## Transformación lineal de una gaussiana
+
+Para $y = ax + b$ (con $a \ne 0$), la media y la varianza salen directamente de la
+linealidad de la esperanza:
+
+$$
+\mu_y = E[aX + b] = a\mu_x + b,
+\qquad
+\sigma_y^2 = E[(aX + b - a\mu_x - b)^2] = a^2 E[(X - \mu_x)^2] = a^2 \sigma_x^2 \tag{2}
+$$
+
+La media se **escala y se traslada**; la varianza solo se **escala** (por $a^2$).
+
+Además, $Y$ **sigue siendo gaussiana**. Con la ecuación (1), $x = (y - b)/a$ y
+$\lvert\mathrm{d}x/\mathrm{d}y\rvert = 1/\lvert a\rvert$:
+
+$$
+p(y) = \frac{1}{\lvert a\rvert} \frac{1}{\sqrt{2\pi\sigma_x^2}} \exp\!\left[-\frac{\left(\frac{y - b}{a} - \mu_x\right)^2}{2\sigma_x^2}\right]
+= \frac{1}{\sqrt{2\pi a^2\sigma_x^2}} \exp\!\left[-\frac{(y - a\mu_x - b)^2}{2a^2\sigma_x^2}\right]
+= \mathcal{N}(y;\, a\mu_x + b,\, a^2\sigma_x^2)
+$$
+
+## Varias variables: el jacobiano
+
+Con vectores, $\mathbf{y} = \mathbf{g}(\mathbf{x})$ es un conjunto de funciones
+$y_i = g_i(x_1, \dots, x_n)$. Si $\mathbf{g}$ es biyectiva (en particular, $\mathbf{y}$ y $\mathbf{x}$ tienen la
+misma dimensión $n$), la regla (1) se generaliza con el **jacobiano**
+$\mathbf{J} = \partial \mathbf{g} / \partial \mathbf{x}$, la matriz de derivadas parciales:
+
+$$
+p(\mathbf{y})\, \mathrm{d}^n\mathbf{y} = p(\mathbf{x})\, \mathrm{d}^n\mathbf{x}
+\qquad\Longrightarrow\qquad
+p(\mathbf{y}) = \frac{p(\mathbf{x})}{\lvert\det \mathbf{J}\rvert} \tag{3}
+$$
+
+$\lvert\det \mathbf{J}\rvert$ dice cuánto se estira el volumen al transformar. Para una transformación
+lineal $\mathbf{y} = \mathbf{A}\mathbf{x} + \mathbf{B}$, el jacobiano es la propia matriz $\mathbf{A}$.
+
+## Y = AX + B: la fórmula del filtro de Kalman
+
+Sea $\mathbf{Y} = \mathbf{A}\mathbf{X} + \mathbf{B}$, con $\mathbf{A}$ de tamaño $m \times n$ y $\mathbf{B}$ de tamaño $m \times 1$.
+Por la linealidad de la esperanza, la media es
+
+$$
+\boldsymbol{\mu}_y = E[\mathbf{A}\mathbf{X} + \mathbf{B}] = \mathbf{A}\boldsymbol{\mu}_x + \mathbf{B} \tag{4}
+$$
+
+Para la covarianza, $\mathbf{Y} - \boldsymbol{\mu}_y = \mathbf{A}(\mathbf{X} - \boldsymbol{\mu}_x)$, y la transpuesta de un producto
+invierte el orden, $(\mathbf{A}\mathbf{v})^T = \mathbf{v}^T\mathbf{A}^T$:
+
+$$
+\boldsymbol{\Sigma}_y = E\!\left[\mathbf{A}(\mathbf{X} - \boldsymbol{\mu}_x)(\mathbf{X} - \boldsymbol{\mu}_x)^T\mathbf{A}^T\right]
+= \mathbf{A}\, E\!\left[(\mathbf{X} - \boldsymbol{\mu}_x)(\mathbf{X} - \boldsymbol{\mu}_x)^T\right] \mathbf{A}^T
+$$
+
+$$
+\boxed{\;\boldsymbol{\Sigma}_y = \mathbf{A}\, \boldsymbol{\Sigma}_x\, \mathbf{A}^T\;} \tag{5}
+$$
+
+Las ecuaciones (4) y (5) valen para **cualquier** $\mathbf{A}$, aunque $m \ne n$: solo usan la
+linealidad de la esperanza. Y si $\mathbf{X}$ es gaussiana, $\mathbf{Y}$ también lo es.
+
+<Callout type="nota" title="Ya estás viendo el filtro de Kalman">
+La predicción del filtro de Kalman es exactamente esto: $\bar{\boldsymbol{\mu}}_k = \mathbf{A}_k \boldsymbol{\mu}_{k-1} + \mathbf{B}_k \mathbf{u}_k$
+y $\bar{\boldsymbol{\Sigma}}_k = \mathbf{A}_k \boldsymbol{\Sigma}_{k-1} \mathbf{A}_k^T + \mathbf{R}_k$. El término $\mathbf{R}_k$ es el ruido del movimiento,
+que se suma porque es independiente del estado. Lo veremos en la Parte 2.
+</Callout>
+
+## Ejemplo: el movimiento crea correlación
+
+El estado del dron es su posición y su velocidad, $\mathbf{x} = [p, v]^T$. Al inicio no están
+correlacionadas:
+
+$$
+\boldsymbol{\Sigma}_x = \begin{bmatrix} 1 & 0 \\ 0 & 0.25 \end{bmatrix}
+\qquad (\sigma_p = 1 \text{ m},\ \sigma_v = 0.5 \text{ m/s})
+$$
+
+Si vuela $\Delta t = 1$ s a velocidad constante, la posición nueva es $p + v\,\Delta t$ y la velocidad
+no cambia:
+
+$$
+\mathbf{A} = \begin{bmatrix} 1 & \Delta t \\ 0 & 1 \end{bmatrix} = \begin{bmatrix} 1 & 1 \\ 0 & 1 \end{bmatrix},
+\qquad
+\boldsymbol{\Sigma}_y = \mathbf{A}\boldsymbol{\Sigma}_x\mathbf{A}^T = \begin{bmatrix} 1.25 & 0.25 \\ 0.25 & 0.25 \end{bmatrix}
+$$
+
+<details>
+<summary>Ver el producto paso a paso</summary>
+
+$$
+\mathbf{A}\boldsymbol{\Sigma}_x = \begin{bmatrix} 1 & 1 \\ 0 & 1 \end{bmatrix}\begin{bmatrix} 1 & 0 \\ 0 & 0.25 \end{bmatrix} = \begin{bmatrix} 1 & 0.25 \\ 0 & 0.25 \end{bmatrix},
+\qquad
+(\mathbf{A}\boldsymbol{\Sigma}_x)\mathbf{A}^T = \begin{bmatrix} 1 & 0.25 \\ 0 & 0.25 \end{bmatrix}\begin{bmatrix} 1 & 0 \\ 1 & 1 \end{bmatrix} = \begin{bmatrix} 1.25 & 0.25 \\ 0.25 & 0.25 \end{bmatrix}
+$$
+
+</details>
+
+Dos cosas cambiaron:
+
+- La varianza de la posición creció de 1 a 1.25: la duda sobre la velocidad se convirtió en
+  duda sobre la posición.
+- Apareció una covarianza de 0.25 ($\rho \approx 0.45$) <Ayuda>$\rho = 0.25 / \sqrt{1.25 \cdot 0.25} = 0.25 / 0.559 \approx 0.447$.</Ayuda>: si el dron
+  va más rápido de lo que creemos, también estará más lejos. Posición y velocidad quedan
+  **correlacionadas** solo por el movimiento.
+
+Esta correlación es la que permite al filtro de Kalman estimar la velocidad aunque solo
+mida la posición.
+
+```python title="transformacion_lineal.py"
+import numpy as np
+
+A = np.array([[1.0, 1.0],
+              [0.0, 1.0]])
+Sigma_x = np.diag([1.0, 0.25])
+
+Sigma_y = A @ Sigma_x @ A.T
+print(Sigma_y)                 # [[1.25 0.25] [0.25 0.25]]
+
+# Comprobación con muestras
+rng = np.random.default_rng(0)
+x = rng.multivariate_normal([0, 0], Sigma_x, 100_000)
+y = x @ A.T                    # cada fila: y = A x
+print(np.cov(y.T).round(2))    # ≈ [[1.25 0.25] [0.25 0.25]]
+```
+
+## Aplicación interactiva
+
+Los puntos azules son muestras de $\mathbf{X}$. Cada uno se transforma con $\mathbf{A}$ y se dibuja en
+dorado: son muestras de $\mathbf{Y} = \mathbf{A}\mathbf{X}$. La elipse dorada se calcula con $\mathbf{A}\boldsymbol{\Sigma}_x\mathbf{A}^T$, y
+coincide con la nube de puntos dorados.
+
+<EllipseLab transform sx={1} sy={0.5} rho={0} A={[1, 1, 0, 1]} range={4} />
+
+Prueba «Rotación 45°» con $\sigma_x = \sigma_y$: la elipse no cambia, porque un círculo girado sigue
+siendo un círculo.
+
+<Callout type="cuidado" title="Funciones no lineales">
+Si $g$ no es lineal, una gaussiana deja de ser gaussiana, y en general $E[g(X)] \ne g(E[X])$.
+Por ejemplo, con $X \sim \mathcal{N}(0, 1)$ y $g(x) = x^2$: $g(E[X]) = 0$, pero $E[X^2] = 1$. Este problema
+es el punto de partida del **filtro de Kalman extendido**.
+</Callout>
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="X tiene media 3 y varianza 0.25. ¿Cuál es la varianza de Y = 2X + 1?"
+  options={['0.5', '1', '1.5', '7']}
+  answer={1}
+  explanation="σᵧ² = a² σₓ² = 4 · 0.25 = 1. La constante b = 1 desplaza la media (μᵧ = 7) pero no cambia la varianza."
+/>
+
+<Quiz
+  question="Con A = [1 1; 0 1] y Σₓ = diag(1, 0.25), ¿por qué Σᵧ tiene una covarianza distinta de cero?"
+  options={[
+    'Porque Σₓ ya tenía covarianza',
+    'Porque la nueva posición depende de la velocidad, así que ambas comparten la misma incertidumbre',
+    'Porque A no es invertible',
+    'Por un error de redondeo',
+  ]}
+  answer={1}
+  explanation="La nueva posición es p + v Δt. Cualquier error en v aparece también en la posición, y eso las correlaciona."
+/>

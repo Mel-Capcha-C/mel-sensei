@@ -1,0 +1,197 @@
+---
+title: "Covarianza y la gaussiana multivariada"
+course: filtro-kalman
+order: 3
+duration: 35
+description: "Dos o más variables a la vez: densidad conjunta, covarianza, matriz de covarianza y sus elipses."
+objectives:
+  - Calcular probabilidades, medias y varianzas a partir de una densidad conjunta p(x, y).
+  - Calcular e interpretar la covarianza, y distinguir covarianza cero de independencia.
+  - Construir la matriz de covarianza Σ y relacionarla con las elipses de una gaussiana 2D.
+prerequisites:
+  - "Lección 2: la distribución normal"
+  - Matrices 2×2 (producto, transpuesta, determinante)
+slides: filtro-kalman/covarianza
+materials:
+  - title: Ejercicios con solución
+    file: ejercicios-parte1.md
+    description: "Los ejercicios 5 y 6 practican esta lección."
+updated: 2026-11-28
+---
+
+## Dos variables a la vez
+
+El dron vuela en un plano: su posición tiene dos coordenadas, $x$ e $y$. Para describir la
+incertidumbre de las dos a la vez se usa una **densidad conjunta** $p(x, y)$:
+
+$$
+P(X \in [x, x + \mathrm{d}x],\; Y \in [y, y + \mathrm{d}y]) = p(x, y)\, \mathrm{d}x\, \mathrm{d}y \tag{1}
+$$
+
+- La probabilidad de un rectángulo es un **volumen** bajo la superficie:
+  $P(X \in [a_1, a_2],\, Y \in [b_1, b_2]) = \int_{a_1}^{a_2}\!\int_{b_1}^{b_2} p(x, y)\, \mathrm{d}y\, \mathrm{d}x$.
+- El volumen total es 1: $\iint p(x, y)\, \mathrm{d}x\, \mathrm{d}y = 1$.
+- Integrando una variable se obtiene la **densidad marginal** de la otra:
+  $p(x) = \int p(x, y)\, \mathrm{d}y$.
+
+Las dos variables son **independientes** si $p(x, y) = p(x)\, p(y)$. Equivale a que
+$p(x \mid y) = p(x)$: saber $y$ no cambia lo que sabemos de $x$.
+
+## Esperanza con dos variables
+
+La esperanza de cualquier función $g(X, Y)$ es
+
+$$
+E[g(X, Y)] = \iint g(x, y)\, p(x, y)\, \mathrm{d}x\, \mathrm{d}y \tag{2}
+$$
+
+Con $g = x$ se obtiene la media $\mu_x$, y con $g = (x - \mu_x)^2$ la varianza de $X$, igual
+que en la lección 1.
+
+## La covarianza
+
+Si en la varianza cambiamos $(X - \mu_x)^2$ por $(X - \mu_x)(Y - \mu_y)$, obtenemos la
+**covarianza**:
+
+$$
+Cov[X, Y] = E[(X - \mu_x)(Y - \mu_y)] = \iint (x - \mu_x)(y - \mu_y)\, p(x, y)\, \mathrm{d}x\, \mathrm{d}y \tag{3}
+$$
+
+Desarrollando el producto, igual que en la lección 1:
+
+$$
+Cov[X, Y] = E[XY - \mu_x Y - \mu_y X + \mu_x \mu_y] = E[XY] - \mu_x \mu_y \tag{4}
+$$
+
+La covarianza mide la **variabilidad conjunta**: si las dos variables tienden a moverse juntas.
+
+- **Positiva**: cuando una está por encima de su media, la otra también tiende a estarlo.
+- **Negativa**: cuando una sube, la otra tiende a bajar.
+- **Cero**: no hay relación **lineal** entre ellas.
+
+Como la covarianza depende de las unidades, se suele normalizar con el **coeficiente de
+correlación** $\rho = Cov[X, Y] / (\sigma_x \sigma_y)$, que siempre está entre −1 y 1.
+
+## Covarianza cero no es independencia
+
+Si $X$ e $Y$ son independientes, $E[XY] = \int x\, p(x)\, \mathrm{d}x \int y\, p(y)\, \mathrm{d}y = \mu_x \mu_y$,
+y por la ecuación (4) la covarianza es cero. Pero **al revés no funciona**. Lo vemos con tres
+distribuciones que solo se diferencian en la forma de una franja:
+
+$$
+p(x, y) = 0.05\, \mathcal{N}(x;\, 0, 15^2) \quad \text{si } y \text{ está en la franja, y 0 fuera}
+$$
+
+La franja tiene 20 de ancho, así que $p(y \mid x) = 0.05$ dentro de ella y $p(x)$ es la normal
+$\mathcal{N}(x;\, 0, 15^2)$ en los tres casos.
+
+| Franja | $E[Y \mid x]$ | Covarianza | Interpretación |
+|---|---|---|---|
+| $\lvert x\rvert \le y \le \lvert x\rvert + 20$ (en «V») | $\lvert x\rvert + 10$ | **0** <Ayuda>La «V» es simétrica respecto a x = 0: el punto (x, y) es tan probable como (−x, y). En la integral (3), cada término (x − 0)(y − μᵧ) se cancela con el de −x, y el total es 0.</Ayuda> | sin correlación, pero **dependientes** |
+| $x \le y \le x + 20$ | $x + 10$ | $\sigma_x^2 = 225$ <Ayuda>$E[XY] = E[X \cdot E(Y \mid X)] = E[X(X + 10)] = E[X^2] + 10\,E[X] = 225 + 0$, y $\mu_x \mu_y = 0 \cdot 10 = 0$. Por la ecuación (4), la covarianza es 225.</Ayuda> | correlación positiva |
+| $-x \le y \le -x + 20$ | $-x + 10$ | $-\sigma_x^2 = -225$ <Ayuda>Igual que en la fila anterior, pero con $E[Y \mid X] = -X + 10$: $E[XY] = -E[X^2] = -225$.</Ayuda> | correlación negativa |
+
+En la «V», saber $x$ sí dice mucho de $y$: si $x = 30$, entonces $y$ está entre 30 y 50. Las
+variables son dependientes, pero la relación no es lineal y la covarianza no la detecta.
+
+| | | |
+|---|---|---|
+| independencia | $\Longrightarrow$ | $Cov = 0$ |
+| $Cov = 0$ | $\not\Longrightarrow$ | independencia |
+| simetría respecto a la media | $\Longrightarrow$ | $Cov = 0$ |
+| $Cov = 0$ | $\Longleftrightarrow$ | sin correlación |
+
+<Callout type="nota" title="En la gaussiana sí coinciden">
+Hay una excepción importante: si $X$ e $Y$ son **conjuntamente gaussianas**, covarianza
+cero sí implica independencia. Lo verás en la fórmula de más abajo: con $\Sigma$ diagonal,
+la densidad se separa en un producto.
+</Callout>
+
+## Muchas variables: la matriz de covarianza
+
+Con $n$ variables se usa un vector columna $\mathbf{x} = [x_1, x_2, \dots, x_n]^T$ y una densidad
+$p(\mathbf{x})$ con $\int p(\mathbf{x})\, \mathrm{d}^n\mathbf{x} = 1$.
+
+- La **media** es un vector: $\boldsymbol{\mu} = [\mu_1, \dots, \mu_n]^T$, con $\mu_i = E[X_i]$.
+- La **matriz de covarianza** $\boldsymbol{\Sigma}$ ($n \times n$) reúne todas las varianzas y covarianzas:
+
+$$
+\Sigma_{ii} = Var[X_i], \qquad \Sigma_{ij} = Cov[X_i, X_j], \qquad
+\boldsymbol{\Sigma} = E\!\left[(\mathbf{x} - \boldsymbol{\mu})(\mathbf{x} - \boldsymbol{\mu})^T\right] \tag{5}
+$$
+
+En la diagonal están las varianzas y fuera de ella las covarianzas. Como
+$Cov[X_i, X_j] = Cov[X_j, X_i]$, la matriz es **simétrica**. En dos dimensiones:
+
+$$
+\boldsymbol{\Sigma} = \begin{bmatrix} \sigma_x^2 & \rho\,\sigma_x \sigma_y \\ \rho\,\sigma_x \sigma_y & \sigma_y^2 \end{bmatrix}
+$$
+
+## La gaussiana multivariada
+
+La gaussiana en $n$ dimensiones, con media $\boldsymbol{\mu}$ y covarianza $\boldsymbol{\Sigma}$, es
+
+$$
+\mathcal{N}(\mathbf{x};\, \boldsymbol{\mu}, \boldsymbol{\Sigma}) =
+\frac{1}{\sqrt{\det(2\pi\boldsymbol{\Sigma})}}
+\exp\!\left[-\frac{1}{2} (\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu})\right] \tag{6}
+$$
+
+Compárala con la ecuación (1) de la lección 2: $\sigma^2$ pasa a ser $\boldsymbol{\Sigma}$, dividir entre
+$\sigma^2$ pasa a ser multiplicar por $\boldsymbol{\Sigma}^{-1}$, y $2\pi\sigma^2$ pasa a ser $\det(2\pi\boldsymbol{\Sigma})$.
+En la **lección 5** deducimos esta fórmula paso a paso.
+
+Escribiendo el producto de matrices como sumas, el exponente es
+$-\frac{1}{2} \sum_i \sum_j (\boldsymbol{\Sigma}^{-1})_{ij} (x_i - \mu_i)(x_j - \mu_j)$. Para dos variables,
+como $\boldsymbol{\Sigma}^{-1}$ es simétrica:
+
+$$
+-\frac{1}{2} (\boldsymbol{\Sigma}^{-1})_{11} (x_1 - \mu_1)^2
+- \frac{1}{2} (\boldsymbol{\Sigma}^{-1})_{22} (x_2 - \mu_2)^2
+- (\boldsymbol{\Sigma}^{-1})_{12} (x_1 - \mu_1)(x_2 - \mu_2)
+$$
+
+Si $\boldsymbol{\Sigma}$ es diagonal, el término cruzado desaparece y la densidad es el producto de
+dos gaussianas de una variable: las variables son independientes.
+
+## Las elipses de incertidumbre
+
+Los puntos con la misma densidad cumplen $(\mathbf{x} - \boldsymbol{\mu})^T \boldsymbol{\Sigma}^{-1} (\mathbf{x} - \boldsymbol{\mu}) = k^2$:
+son **elipses** centradas en $\boldsymbol{\mu}$. La elipse con $k = 1$ es la de «1σ» y la de $k = 2$, la de «2σ».
+
+- Sus ejes apuntan en la dirección de los **autovectores** de $\boldsymbol{\Sigma}$.
+- Sus semiejes miden $k\sqrt{\lambda_1}$ y $k\sqrt{\lambda_2}$, donde $\lambda_i$ son los **autovalores**.
+- En 2D, la elipse de 1σ contiene el $1 - e^{-1/2} \approx 39.3\,\%$ de la probabilidad y la de 2σ,
+  el $1 - e^{-2} \approx 86.5\,\%$. Son menos que el 68 % y el 95 % de una dimensión.
+
+**Ejemplo.** Con $\boldsymbol{\Sigma} = \begin{bmatrix} 1 & 1.5 \\ 1.5 & 3 \end{bmatrix}$, la correlación es
+$\rho = 1.5/\sqrt{1 \cdot 3} \approx 0.87$ <Ayuda>$\rho = \Sigma_{12} / \sqrt{\Sigma_{11}\Sigma_{22}} = 1.5 / \sqrt{3} \approx 0.866$.</Ayuda>. Sus autovalores son 3.80 y 0.20 <Ayuda>Para una matriz 2×2 simétrica, $\lambda = \tfrac{a + c}{2} \pm \sqrt{\left(\tfrac{a - c}{2}\right)^2 + b^2}$. Aquí $a = 1$, $b = 1.5$ y $c = 3$: $\lambda = 2 \pm \sqrt{1 + 2.25} = 2 \pm 1.80$.</Ayuda>,
+así que la elipse de 1σ tiene semiejes $\sqrt{3.80} \approx 1.95$ y $\sqrt{0.20} \approx 0.44$:
+es alargada e inclinada hacia arriba a la derecha.
+
+<EllipseLab />
+
+Prueba los tres ejemplos de abajo, que son las matrices de covarianza del ruido de
+movimiento que usaremos en el filtro de Kalman. Cambia $\rho$ y observa cómo la elipse
+gira y se estrecha. Con $\rho = 0$, sus ejes son paralelos a los ejes de coordenadas.
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="Si Cov[X, Y] = 0, ¿qué se puede afirmar?"
+  options={[
+    'X e Y son independientes',
+    'No hay relación lineal entre X e Y, pero puede haber otra relación',
+    'X e Y tienen la misma varianza',
+    'p(x, y) = p(x) p(y)',
+  ]}
+  answer={1}
+  explanation="Covarianza cero solo descarta una relación lineal. El ejemplo de la «V» tiene covarianza cero y variables dependientes. (Si X e Y son conjuntamente gaussianas, entonces sí son independientes.)"
+/>
+
+<Quiz
+  question="¿Cuál de estas matrices NO puede ser una matriz de covarianza?"
+  options={['[2 0; 0 1]', '[1 0.5; 0.5 1]', '[1 2; 0 1]', '[4 −1; −1 1]']}
+  answer={2}
+  explanation="Una matriz de covarianza tiene que ser simétrica, porque Cov[X, Y] = Cov[Y, X]. [1 2; 0 1] no lo es."
+/>

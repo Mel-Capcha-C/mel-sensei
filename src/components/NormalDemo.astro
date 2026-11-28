@@ -1,0 +1,109 @@
+---
+// Interactive normal distribution: move μ, σ and an interval [a, b]; the shaded area is P(a < X < b),
+// computed with erf. Self-contained: if the script fails, only this box shows an error.
+interface Props { mu?: number; sigma?: number }
+const { mu = 100, sigma = 15 } = Astro.props;
+---
+<div class="nd" data-normal-demo data-mu={mu} data-sigma={sigma}>
+  <p class="nd-label">Aplicación interactiva</p>
+  <p class="nd-status" aria-live="polite"></p>
+  <svg class="nd-chart" viewBox="0 0 640 240" role="img" aria-label="Curva normal con el área sombreada entre a y b"></svg>
+  <div class="nd-grid">
+    <label><span>Media μ</span> <output data-o="mu"></output>
+      <input type="range" min="0" max="200" step="1" data-k="mu" /></label>
+    <label><span>Desviación típica σ</span> <output data-o="sigma"></output>
+      <input type="range" min="5" max="40" step="1" data-k="sigma" /></label>
+    <label><span>Desde a</span> <output data-o="a"></output>
+      <input type="range" min="-60" max="260" step="1" data-k="a" /></label>
+    <label><span>Hasta b</span> <output data-o="b"></output>
+      <input type="range" min="-60" max="260" step="1" data-k="b" /></label>
+  </div>
+  <div class="nd-presets">
+    <span>Intervalos:</span>
+    <button type="button" class="btn" data-preset="0,1">[μ, μ+σ]</button>
+    <button type="button" class="btn" data-preset="-1,1">μ ± σ</button>
+    <button type="button" class="btn" data-preset="-2,2">μ ± 2σ</button>
+    <button type="button" class="btn" data-preset="-3,3">μ ± 3σ</button>
+  </div>
+  <p class="nd-error" hidden>La aplicación no se pudo cargar. El resto de la lección funciona con normalidad.</p>
+  <noscript><p>Esta aplicación necesita JavaScript.</p></noscript>
+</div>
+
+<script>
+  // erf with Abramowitz & Stegun 7.1.26 (error < 1.5e-7)
+  const erf = (x: number) => {
+    const s = Math.sign(x); x = Math.abs(x);
+    const t = 1 / (1 + 0.3275911 * x);
+    const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+    return s * y;
+  };
+  const NS = 'http://www.w3.org/2000/svg';
+  document.querySelectorAll<HTMLElement>('[data-normal-demo]').forEach((root) => {
+    try {
+      const svg = root.querySelector('svg')!;
+      const status = root.querySelector<HTMLElement>('.nd-status')!;
+      const st = { mu: Number(root.dataset.mu), sigma: Number(root.dataset.sigma), a: 0, b: 0 };
+      st.a = st.mu; st.b = st.mu + st.sigma;
+      const X0 = -60, X1 = 260, W = 640, H = 240, top = 16, bottom = 200;
+      const px = (x: number) => ((x - X0) / (X1 - X0)) * W;
+      const pdf = (x: number) => Math.exp(-((x - st.mu) ** 2) / (2 * st.sigma ** 2)) / Math.sqrt(2 * Math.PI * st.sigma ** 2);
+      const el = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+        const e = document.createElementNS(NS, tag);
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+        if (text !== undefined) e.textContent = text;
+        return e;
+      };
+      const inputs = root.querySelectorAll<HTMLInputElement>('input[data-k]');
+      const draw = () => {
+        const lo = Math.min(st.a, st.b), hi = Math.max(st.a, st.b);
+        // Fixed scale (σ = 15 fills the box) so a larger σ visibly flattens the curve; narrower curves rescale
+        const peak = Math.max(1 / Math.sqrt(2 * Math.PI * 225), 1 / Math.sqrt(2 * Math.PI * st.sigma ** 2));
+        const py = (v: number) => bottom - (v / peak) * (bottom - top);
+        svg.replaceChildren();
+        let area = `M${px(lo)} ${bottom}`;
+        for (let x = lo; x <= hi; x += 0.5) area += ` L${px(x)} ${py(pdf(x))}`;
+        area += ` L${px(hi)} ${py(pdf(hi))} L${px(hi)} ${bottom} Z`;
+        svg.appendChild(el('path', { d: area, class: 'area' }));
+        let curve = '';
+        for (let x = X0; x <= X1; x += 1) curve += `${curve ? ' L' : 'M'}${px(x)} ${py(pdf(x))}`;
+        svg.appendChild(el('path', { d: curve, class: 'curve' }));
+        svg.appendChild(el('line', { x1: 0, x2: W, y1: bottom, y2: bottom, class: 'axis' }));
+        for (let x = -50; x <= 250; x += 50) svg.appendChild(el('text', { x: px(x), y: bottom + 20, class: 'tick' }, String(x)));
+        svg.appendChild(el('line', { x1: px(st.mu), x2: px(st.mu), y1: py(pdf(st.mu)), y2: bottom, class: 'mean' }));
+        svg.appendChild(el('text', { x: px(st.mu), y: bottom + 36, class: 'mu' }, 'μ'));
+        const P = (erf((hi - st.mu) / (st.sigma * Math.SQRT2)) - erf((lo - st.mu) / (st.sigma * Math.SQRT2))) / 2;
+        status.textContent = `P(${lo} < X < ${hi}) = ${P.toFixed(4)}  ·  el intervalo va de ${((lo - st.mu) / st.sigma).toFixed(2)}σ a ${((hi - st.mu) / st.sigma).toFixed(2)}σ desde la media.`;
+        inputs.forEach((i) => { i.value = String(st[i.dataset.k as keyof typeof st]); });
+        root.querySelectorAll<HTMLOutputElement>('output[data-o]').forEach((o) => { o.textContent = String(st[o.dataset.o as keyof typeof st]); });
+      };
+      inputs.forEach((i) => i.addEventListener('input', () => { st[i.dataset.k as keyof typeof st] = Number(i.value); draw(); }));
+      root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+        const [p, q] = b.dataset.preset!.split(',').map(Number);
+        st.a = Math.round(st.mu + p * st.sigma); st.b = Math.round(st.mu + q * st.sigma); draw();
+      }));
+      draw();
+    } catch (e) {
+      root.querySelector<HTMLElement>('.nd-error')!.hidden = false;
+      console.error(e);
+    }
+  });
+</script>
+
+<style>
+  .nd { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; display: grid; gap: 0.8rem; }
+  .nd-label { margin: 0; font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+  .nd-status { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .nd-chart { width: 100%; height: auto; display: block; }
+  .nd-chart :global(.curve) { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+  .nd-chart :global(.area) { fill: var(--gold); opacity: 0.55; }
+  .nd-chart :global(.axis) { stroke: var(--muted); }
+  .nd-chart :global(.mean) { stroke: var(--ink); stroke-dasharray: 4 4; }
+  .nd-chart :global(.tick), .nd-chart :global(.mu) { fill: var(--muted); font-size: 13px; font-family: var(--font-mono); text-anchor: middle; }
+  .nd-chart :global(.mu) { fill: var(--ink); font-weight: 600; }
+  .nd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.6rem 1.2rem; }
+  .nd-grid label { display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 0.5rem; font-size: var(--step--1); }
+  .nd-grid input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+  output { font-family: var(--font-mono); font-weight: 600; }
+  .nd-presets { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; font-size: var(--step--1); color: var(--muted); }
+  .nd-error { margin: 0; color: var(--red); }
+</style>

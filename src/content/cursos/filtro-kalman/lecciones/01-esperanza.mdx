@@ -1,0 +1,165 @@
+---
+title: "Esperanza, media y varianza"
+course: filtro-kalman
+order: 1
+duration: 25
+description: "Resumir una distribución con pocos números: el promedio ponderado y los momentos."
+objectives:
+  - Calcular la esperanza de una función de una variable aleatoria, discreta o continua.
+  - Distinguir momentos ordinarios y centrales, e identificar la media y la varianza entre ellos.
+  - Usar la relación Var[X] = E[X²] − μ² para calcular varianzas.
+prerequisites:
+  - "Curso «Filtro de Bayes»"
+  - Sumas e integrales
+slides: filtro-kalman/esperanza
+materials:
+  - title: gaussiana.py
+    file: gaussiana.py
+    description: "Comprueba con NumPy todos los números de la Parte 1. Ejecútalo con «python gaussiana.py»."
+  - title: Ejercicios con solución
+    file: ejercicios-parte1.md
+    description: "Ejercicios de las lecciones 1 a 5."
+updated: 2026-11-28
+---
+
+## De un histograma a dos números
+
+En el curso del filtro de Bayes, la creencia del dron era una lista de 20 probabilidades.
+Si el dron vuela en un espacio continuo, esa lista tendría infinitos valores. El filtro de
+Kalman evita el problema: describe la creencia con muy pocos números, su **media** y su
+**varianza** (o, con varias variables, su matriz de covarianza).
+
+Esta lección define esos números a partir de una sola idea: la **esperanza**.
+
+## La esperanza: un promedio ponderado
+
+La **esperanza** (o esperanza matemática) de una función $g(X)$ de una variable aleatoria
+$X$ es el promedio de $g$, donde cada valor pesa según su probabilidad:
+
+$$
+E[g(X)] = \sum_x g(x)\, p(x)
+\qquad\text{o, si } X \text{ es continua,}\qquad
+E[g(X)] = \int_{-\infty}^{\infty} g(x)\, p(x)\, \mathrm{d}x \tag{1}
+$$
+
+$E$ es el **operador esperanza**. Como los valores de $X$ no ocurren todos con la misma
+probabilidad, $p(x)$ hace de **peso**: los valores más probables cuentan más.
+
+**Ejemplo: ventas.** Una tienda vende 0, 1, 2 o 3 unidades al día:
+
+| Unidades | Ganancia $g$ | Probabilidad |
+|---|---|---|
+| 0 | 0 £ | 0.10 |
+| 1 | 50 £ | 0.40 |
+| 2 | 120 £ | 0.30 |
+| 3 | 180 £ | 0.20 |
+
+$$
+E[\text{ganancia}] = 0(0.10) + 50(0.40) + 120(0.30) + 180(0.20) = 92 \text{ £}
+$$
+
+Ningún día se gana exactamente 92 £: la esperanza es un promedio, no un valor que vaya a
+ocurrir.
+
+**Esperanza de una función lineal.** Para $g(x) = ax + b$, la integral se separa en dos:
+
+$$
+E[aX + b] = \int (ax + b)\, p(x)\, \mathrm{d}x = a \int x\, p(x)\, \mathrm{d}x + b \int p(x)\, \mathrm{d}x = a\,E[X] + b \tag{2}
+$$
+
+porque $\int p(x)\, \mathrm{d}x = 1$. La esperanza «atraviesa» las funciones lineales.
+Esta propiedad será clave en el filtro de Kalman.
+
+## Momentos
+
+Los **momentos** son esperanzas de potencias de $X$. Hay dos familias:
+
+**Momento ordinario** de orden $k$, medido desde el **origen** $x = 0$:
+
+$$
+\mu_k = E[X^k] = \int_{-\infty}^{\infty} x^k\, p(x)\, \mathrm{d}x \tag{3}
+$$
+
+**Momento central** de orden $k$, medido desde la **media** $\mu$:
+
+$$
+\nu_k = E[(X - \mu)^k] = \int_{-\infty}^{\infty} (x - \mu)^k\, p(x)\, \mathrm{d}x \tag{4}
+$$
+
+Los primeros momentos tienen nombre propio:
+
+| Momento | Valor | Significado |
+|---|---|---|
+| $\mu_0 = E[X^0]$ | 1 | la probabilidad total |
+| $\mu_1 = E[X]$ | $\mu$ | la **media**: el centro de la distribución |
+| $\nu_1 = E[X - \mu]$ | 0 | siempre 0, por la ecuación (2) |
+| $\nu_2 = E[(X - \mu)^2]$ | $Var[X]$ | la **varianza**: cuánto se dispersa alrededor de la media |
+
+La **desviación típica** es $\sigma = \sqrt{\nu_2}$. Tiene las mismas unidades que $X$, así
+que es más fácil de interpretar que la varianza.
+
+Los momentos de orden 3 y 4 miden la **asimetría** y el peso de las **colas**. El filtro de
+Kalman solo usa los dos primeros: veremos en la lección 2 que una gaussiana queda
+completamente determinada por su media y su varianza.
+
+## Una fórmula útil para la varianza
+
+Desarrollando el cuadrado y usando la ecuación (2):
+
+$$
+Var[X] = E[X^2 - 2\mu X + \mu^2] = E[X^2] - 2\mu\,E[X] + \mu^2 = E[X^2] - \mu^2
+$$
+
+$$
+\boxed{\;\nu_2 = \mu_2 - \mu^2\;} \tag{5}
+$$
+
+La varianza es el segundo momento ordinario menos el cuadrado de la media.
+
+**Ejemplo: error de altura del dron.** El altímetro de un dron se equivoca así:
+
+| Error $e$ | −1 m | 0 m | +1 m | +2 m |
+|---|---|---|---|---|
+| Probabilidad | 0.2 | 0.5 | 0.2 | 0.1 |
+
+- Media: $\mu = E[e] = -1(0.2) + 0(0.5) + 1(0.2) + 2(0.1) = 0.20$ m <Ayuda>El error medio no es 0: el altímetro tiende a marcar un poco de más. A eso se le llama un sensor **sesgado**.</Ayuda>
+- Segundo momento: $E[e^2] = 1(0.2) + 0(0.5) + 1(0.2) + 4(0.1) = 0.80$ m²
+- Varianza: $Var[e] = 0.80 - 0.20^2 = 0.76$ m², y $\sigma = \sqrt{0.76} \approx 0.87$ m
+
+```python title="momentos.py"
+import numpy as np
+
+e = np.array([-1, 0, 1, 2])          # error en metros
+p = np.array([0.2, 0.5, 0.2, 0.1])   # probabilidades
+
+media = np.sum(e * p)                # mu   = 0.20
+mu2 = np.sum(e**2 * p)               # mu_2 = 0.80
+var = mu2 - media**2                 # nu_2 = 0.76
+print(media, var, np.sqrt(var))      # 0.2 0.76 0.8718
+```
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="Si E[X] = 3, ¿cuánto vale E[2X − 5]?"
+  options={['1', '6', '−5', 'No se puede saber sin p(x)']}
+  answer={0}
+  explanation="Por la linealidad de la esperanza: E[2X − 5] = 2·E[X] − 5 = 6 − 5 = 1. No hace falta conocer p(x)."
+/>
+
+<Quiz
+  question="¿Cuánto vale siempre el primer momento central ν₁?"
+  options={['1', 'La media μ', '0', 'La varianza']}
+  answer={2}
+  explanation="ν₁ = E[X − μ] = E[X] − μ = μ − μ = 0. Las desviaciones por encima y por debajo de la media se compensan."
+/>
+
+<details>
+<summary>Ejercicio: varianza de la ganancia</summary>
+
+Con la tabla de ventas, calcula $E[g^2]$, la varianza y la desviación típica de la ganancia.
+
+**Solución.** $E[g^2] = 0(0.10) + 2500(0.40) + 14400(0.30) + 32400(0.20) = 11\,800$.
+Entonces $Var = 11\,800 - 92^2 = 11\,800 - 8\,464 = 3\,336$ £² y $\sigma = \sqrt{3\,336} \approx 57.8$ £.
+
+</details>
