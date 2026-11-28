@@ -116,6 +116,7 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .prose .table-wrap, .prose table { display: block; overflow-x: auto; }
 .prose th, .prose td { border-bottom: 1px solid var(--line); padding: 0.5rem 0.75rem; text-align: left; }
 .prose th { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.prose th .katex { text-transform: none; letter-spacing: 0; font-size: 1.15rem; } /* math must keep its case */
 .prose blockquote { margin-inline: 0; padding-left: 1rem; border-left: 3px solid var(--line); color: var(--muted); }
 .prose details {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem 1rem;

@@ -1,0 +1,48 @@
+---
+// Small "?" button that opens an explanation bubble (e.g. how a number was computed).
+// Uses the Popover API, so the bubble is never clipped by scrolling tables.
+// Usage in MDX (one line inside table cells, no "|" characters):
+//   0.100 <Ayuda>Se suman los tres caminos: $0.1(0.038) + 0.8(0.115) + 0.1(0.038)$</Ayuda>
+interface Props { label?: string }
+const { label = '¿Cómo se obtiene este valor?' } = Astro.props;
+const id = `ayuda-${Math.random().toString(36).slice(2, 9)}`;
+---
+<script>
+  // Place each bubble next to its button, kept inside the viewport.
+  document.querySelectorAll<HTMLElement>('.ayuda-pop').forEach((pop) => {
+    pop.addEventListener('toggle', (e) => {
+      if ((e as ToggleEvent).newState !== 'open') return;
+      const btn = pop.previousElementSibling as HTMLElement;
+      const r = btn.getBoundingClientRect();
+      const w = pop.offsetWidth, h = pop.offsetHeight, pad = 12;
+      const left = Math.min(Math.max(r.left + r.width / 2 - w / 2, pad), innerWidth - w - pad);
+      const below = r.bottom + 8;
+      const top = below + h + pad > innerHeight ? Math.max(r.top - h - 8, pad) : below;
+      pop.style.left = `${left}px`;
+      pop.style.top = `${top}px`;
+    });
+  });
+  // Close on scroll so the bubble never floats away from its button.
+  addEventListener('scroll', () => document.querySelectorAll<HTMLElement>('.ayuda-pop:popover-open').forEach((p) => p.hidePopover()), { passive: true });
+</script>
+
+<style>
+  .ayuda { display: inline-block; vertical-align: middle; margin-left: 0.25rem; }
+  .ayuda-btn {
+    display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; padding: 0;
+    border: 0; border-radius: 50%; background: transparent; color: var(--accent); cursor: pointer;
+  }
+  .ayuda-btn:hover, .ayuda-btn:focus-visible { background: var(--accent-soft); }
+  .ayuda-btn svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  .ayuda-btn svg .dot { fill: currentColor; }
+  .ayuda-pop {
+    position: fixed; inset: auto; margin: 0;
+    width: min(22rem, calc(100vw - 24px)); padding: 0.75rem 0.9rem;
+    background: var(--surface); color: var(--ink); border: 1px solid var(--accent); border-radius: 8px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+    font-size: var(--step--1); line-height: 1.55; text-align: left; white-space: normal;
+  }
+  .ayuda-pop :global(.katex) { font-size: 1.05em; }
+</style>
+
+<span class="ayuda"><button type="button" class="ayuda-btn" popovertarget={id} aria-label={label} title={label}><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5" /><path d="M7.6 7.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6" /><circle cx="10" cy="14.6" r="0.6" class="dot" /></svg></button><span id={id} popover="auto" class="ayuda-pop" role="note"><slot /></span></span>

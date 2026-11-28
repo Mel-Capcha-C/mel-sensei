@@ -28,6 +28,7 @@ CELL_W = 0.6
 BASE_Y = -2.6
 BAR_SCALE = 5.0
 DRONE_Y = 1.6                       # below the top-corner labels
+EQ_Y = 2.55                         # formulas: own row between the step label and the drone
 
 
 def normalize(p):
@@ -175,20 +176,20 @@ class PredictUpdateCycle(BayesBase):
         lik = likelihood_door()
         lik_bars = self.make_bars(lik / lik.max() * 0.4, color=GOLD_3B)
         lik_bars.set_fill(opacity=0.5)
-        lik_eq = MathTex(r"p(z_k \mid x_k)", color=GOLD_3B).to_corner(UR)
+        lik_eq = MathTex(r"p(z_k \mid x_k)", color=GOLD_3B).to_edge(RIGHT, buff=0.5).set_y(EQ_Y)
         self.play(FadeIn(lik_bars), Write(lik_eq))
         self.wait(2)
 
         # Multiply (unnormalized) then renormalize
         unnorm = lik * belief
-        mult_eq = MathTex(r"p(z_k\mid x_k)\,\overline{bel}(x_k)").to_corner(UR)
+        mult_eq = MathTex(r"p(z_k\mid x_k)\,\overline{bel}(x_k)").to_edge(RIGHT, buff=0.5).set_y(EQ_Y)
         self.play(Transform(bars, self.make_bars(unnorm * 2.5)),
                   FadeOut(lik_bars), Transform(lik_eq, mult_eq))
         self.wait(2)
 
         belief = normalize(unnorm)
         norm_eq = MathTex(r"bel(x_k) = \eta\, p(z_k\mid x_k)\,\overline{bel}(x_k)",
-                          color=BLUE_3B).to_corner(UR)
+                          color=BLUE_3B).to_edge(RIGHT, buff=0.5).set_y(EQ_Y)
         self.play(Transform(bars, self.make_bars(belief)),
                   Transform(lik_eq, norm_eq), FadeOut(beam))
         self.wait(2.5)
@@ -204,15 +205,15 @@ class PredictUpdateCycle(BayesBase):
         shifted = np.roll(belief, MOVE)  # circular corridor
         pred_eq = MathTex(r"\overline{bel}(x_k) = \sum_{x_{k-1}} "
                           r"p(x_k \mid u_k, x_{k-1})\, bel(x_{k-1})"
-                          ).scale(0.8).to_corner(UR)
+                          ).scale(0.8).to_edge(RIGHT, buff=0.5).set_y(EQ_Y)
         self.play(drone.animate.move_to([cell_x(true_cell), DRONE_Y, 0]),
                   Transform(bars, self.make_bars(shifted)),
                   Write(pred_eq), run_time=2.5)
         self.wait(1)
 
         belief = predict(belief)
-        blur = Text("el ruido del movimiento reparte la creencia", font_size=24)
-        blur.next_to(pred_eq, DOWN)
+        blur = Text("el ruido del movimiento reparte la creencia", font_size=22)
+        blur.next_to(pred_eq, DOWN, buff=0.2).align_to(pred_eq, RIGHT)
         self.play(Transform(bars, self.make_bars(belief)), FadeIn(blur))
         self.wait(2.5)
         self.play(FadeOut(pred_eq), FadeOut(blur))

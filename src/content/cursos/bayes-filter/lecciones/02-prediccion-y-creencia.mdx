@@ -52,9 +52,9 @@ bel(x_{k-1})  ──── control u_k ────▶  bel̄(x_k)  ────
 Para calcular, el filtro necesita dos modelos de probabilidad. En esta lección sus
 valores son **fijos**. En la lección 4 podrás cambiarlos en la aplicación interactiva.
 
-### Probabilidad de transición $p(x_k \mid u_k, x_{k-1})$
+### Probabilidad de transición
 
-Dice a qué celda puede llegar el dron, dada la orden $u_k$ y la celda anterior $x_{k-1}$.
+$p(x_k \mid u_k, x_{k-1})$ dice a qué celda puede llegar el dron, dada la orden $u_k$ y la celda anterior $x_{k-1}$.
 Hay dos órdenes posibles:
 
 | Control $u_k$ | Avance real | Probabilidad |
@@ -68,9 +68,9 @@ Por ejemplo, $p(x_k = 7 \mid u_k = +5,\ x_{k-1} = 2) = 0.8$ y
 $p(x_k = 8 \mid u_k = +5,\ x_{k-1} = 2) = 0.1$. Como el corredor es circular, desde la
 celda 16 se llega a la 1: $p(x_k = 1 \mid u_k = +5,\ x_{k-1} = 16) = 0.8$.
 
-### Probabilidad de medición $p(z_k \mid x_k)$
+### Probabilidad de medición
 
-Dice qué tan probable es cada lectura de la cámara según lo que realmente hay debajo:
+$p(z_k \mid x_k)$ dice qué tan probable es cada lectura de la cámara según lo que realmente hay debajo:
 
 | Lo que hay en $x_k$ | $p(z_k = \text{puerta} \mid x_k)$ | $p(z_k = \text{pared} \mid x_k)$ |
 |---|---|---|
@@ -143,9 +143,10 @@ Antes de normalizar, la suma es $3(0.030) + 17(0.010) = 0.26$. Entonces
 $\eta = 1/0.26 \approx 3.846$ y
 
 $$
-bel(x_1 = \text{puerta}) = \frac{0.030}{0.26} \approx 0.115,
-\qquad
-bel(x_1 = \text{pared}) = \frac{0.010}{0.26} \approx 0.038 \tag{5}
+\begin{aligned}
+bel(x_1 = \text{puerta}) &= \frac{0.030}{0.26} \approx 0.115 \\[4pt]
+bel(x_1 = \text{pared}) &= \frac{0.010}{0.26} \approx 0.038
+\end{aligned}
 $$
 
 Comprobación: $3(0.115) + 17(0.038) \approx 1$. Las tres puertas quedan **3 veces** más
@@ -169,21 +170,25 @@ $$
 \overline{bel}(x_2 = 7)
 &= 0.1 \cdot bel(x_1 = 3) + 0.8 \cdot bel(x_1 = 2) + 0.1 \cdot bel(x_1 = 1) \\
 &= 0.1 (0.038) + 0.8 (0.115) + 0.1 (0.038) = 0.100
-\end{aligned} \tag{6}
+\end{aligned}
 $$
 
 Con la misma cuenta, las celdas 12 (viniendo de la puerta 7) y 0 (viniendo de la
-puerta 15, dando la vuelta) también quedan en **0.100**. Sus vecinas quedan en 0.046
-y el resto en 0.038. La predicción sigue sumando 1, pero ahora hay **tres** picos.
+puerta 15, dando la vuelta) también quedan en **0.100**. Sus vecinas quedan en
+0.046 <Ayuda>Por ejemplo, a la celda 8 se llega desde la 4 (avanza 4, pared), la 3 (avanza 5, pared) y la 2 (avanza 6, puerta): $0.1(0.038) + 0.8(0.038) + 0.1(0.115) \approx 0.046$. Solo el camino menos probable sale de una puerta.</Ayuda>
+y el resto en 0.038 <Ayuda>Por ejemplo, a la celda 4 se llega desde la 0, la 19 y la 18, dando la vuelta. Las tres son paredes: $0.1(0.038) + 0.8(0.038) + 0.1(0.038) = 0.038$.</Ayuda>.
+La predicción sigue sumando 1, pero ahora hay **tres** picos.
+
+Pulsa el icono <Ayuda label="Ejemplo de ayuda">Así: cada icono explica de dónde sale el número que tiene al lado.</Ayuda> junto a cada valor de la tabla para ver cómo se obtuvo.
 
 **Corrección.** Solo la celda 7 tiene una puerta y además un pico en la predicción:
 
 | Celda | $\overline{bel}(x_2)$ | $p(z_2 = \text{puerta} \mid x_2)$ | Producto | $bel(x_2)$ |
 |---|---|---|---|---|
-| 7 (puerta) | 0.100 | 0.6 | 0.060 | **0.222** |
-| 0 (pared) | 0.100 | 0.2 | 0.020 | 0.074 |
-| 12 (pared) | 0.100 | 0.2 | 0.020 | 0.074 |
-| 2 y 15 (puertas) | 0.038 | 0.6 | 0.023 | 0.085 |
+| 7 (puerta) | 0.100 <Ayuda>A la celda 7 se llega desde la 3 (avanza 4), la 2 (avanza 5) y la 1 (avanza 6). La 2 es puerta: $0.1(0.038) + 0.8(0.115) + 0.1(0.038) \approx 0.100$</Ayuda> | 0.6 | 0.060 | **0.222** |
+| 0 (pared) | 0.100 <Ayuda>A la celda 0 se llega dando la vuelta desde la 16 (avanza 4), la 15 (avanza 5) y la 14 (avanza 6). La 15 es puerta: $0.1(0.038) + 0.8(0.115) + 0.1(0.038) \approx 0.100$</Ayuda> | 0.2 | 0.020 | 0.074 |
+| 12 (pared) | 0.100 <Ayuda>A la celda 12 se llega desde la 8 (avanza 4), la 7 (avanza 5) y la 6 (avanza 6). La 7 es puerta: $0.1(0.038) + 0.8(0.115) + 0.1(0.038) \approx 0.100$</Ayuda> | 0.2 | 0.020 | 0.074 |
+| 2 y 15 (puertas) | 0.038 <Ayuda>A la celda 2 se llega desde la 18, la 17 y la 16; a la 15, desde la 11, la 10 y la 9. Todas son paredes: $0.1(0.038) + 0.8(0.038) + 0.1(0.038) = 0.038$</Ayuda> | 0.6 | 0.023 | 0.085 |
 
 La suma de todos los productos es $0.271$, así que $\eta = 1/0.271 \approx 3.69$.
 Tras dos iteraciones, la celda 7 (la posición real) tiene **4.4 veces** la creencia

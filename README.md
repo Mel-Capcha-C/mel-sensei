@@ -36,6 +36,7 @@ La URL de una lección es `/cursos/<carpeta-del-curso>/<nombre-sin-número>/`, p
 2. Edita el frontmatter: `title`, `order: 6`, `duration`, `objectives`, `updated`.
    Añade `optional: true` si la lección es opcional (se marca en el temario).
 3. Escribe el contenido en Markdown. Matemáticas con `$...$` y `$$...$$` (KaTeX).
+   No pongas fórmulas en los títulos (`##`): el índice lateral las mostraría mal.
 4. Para la presentación, crea `diapositivas/06-mi-tema.md` y pon `slides: bayes-filter/mi-tema` en la lección.
 5. Archivos descargables: cópialos a `public/cursos/bayes-filter/materiales/` y lístalos en `materials`.
 6. `npm run build`. Si falta un campo obligatorio o un archivo, el build dice cuál.
@@ -48,6 +49,7 @@ La URL de una lección es `/cursos/<carpeta-del-curso>/<nombre-sin-número>/`, p
 <Figure src="bayes-filter/imagenes/foto.png" alt="Descripción" caption="Opcional" />
 <BayesCorridorDemo />                                          {/* aplicación interactiva del corredor */}
 <DynamicBayesNet />                                            {/* figura de la red bayesiana dinámica */}
+0.100 <Ayuda>Cómo se calcula: $0.1(0.038) + \dots$</Ayuda>     {/* icono «?» con explicación; en tablas, sin «|» */}
 ```
 
 Ejercicios con solución oculta: usa `<details><summary>Pregunta</summary> ... </details>`.
