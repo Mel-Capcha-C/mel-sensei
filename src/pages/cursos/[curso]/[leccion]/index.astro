@@ -1,0 +1,184 @@
+---
+import fs from 'node:fs';
+import path from 'node:path';
+import { getEntry, render } from 'astro:content';
+import Base from '../../../../layouts/Base.astro';
+import Callout from '../../../../components/Callout.astro';
+import Quiz from '../../../../components/Quiz.astro';
+import Figure from '../../../../components/Figure.astro';
+import BayesCorridorDemo from '../../../../components/BayesCorridorDemo.astro';
+import { url } from '../../../../site.config';
+import { getCourses, getLessons, lessonSlug, formatMinutes, formatDate } from '../../../../lib/content';
+
+export async function getStaticPaths() {
+  const courses = await getCourses();
+  const paths = [];
+  for (const course of courses) {
+    const lessons = await getLessons(course.id);
+    lessons.forEach((lesson, i) => {
+      paths.push({
+        params: { curso: course.id, leccion: lessonSlug(lesson) },
+        props: { course, lesson, prev: lessons[i - 1] ?? null, next: lessons[i + 1] ?? null, index: i, total: lessons.length },
+      });
+    });
+  }
+  return paths;
+}
+
+const { course, lesson, prev, next, index, total } = Astro.props;
+const d = lesson.data;
+const { Content, headings } = await render(lesson);
+const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const slides = d.slides ? await getEntry(d.slides) : null;
+const base = `/cursos/${course.id}/`;
+const slideUrl = url(`${base}${lessonSlug(lesson)}/presentacion/`);
+
+const humanSize = (file: string) => {
+  try {
+    const bytes = fs.statSync(path.join(process.cwd(), 'public', 'cursos', course.id, 'materiales', file)).size;
+    return bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
+  } catch {
+    throw new Error(`Material no encontrado: public/cursos/${course.id}/materiales/${file}`);
+  }
+};
+const materials = d.materials.map((m) => ({ ...m, href: url(`${base}materiales/${m.file}`), size: humanSize(m.file), ext: m.file.split('.').pop()?.toUpperCase() }));
+---
+<Base title={d.title} description={d.description ?? d.objectives[0]}>
+  <header class="lesson-head">
+    <div class="wrap">
+      <nav class="crumbs" aria-label="Ruta">
+        <a href={url('/cursos/')}>Cursos</a> / <a href={url(base)}>{course.data.title}</a>
+      </nav>
+      <p class="eyebrow">Lección {index + 1} de {total}</p>
+      <h1>{d.title}</h1>
+      <p class="meta">{formatMinutes(d.duration)} · Actualizada el {formatDate(d.updated)}</p>
+    </div>
+  </header>
+
+  <div class="wrap lesson-grid">
+    <article class="lesson-main">
+      <section class="objectives" aria-labelledby="obj">
+        <h2 id="obj">Al terminar podrás</h2>
+        <ul>{d.objectives.map((o) => <li>{o}</li>)}</ul>
+        {d.prerequisites.length > 0 && <p class="prereq"><strong>Necesitas:</strong> {d.prerequisites.join(' · ')}</p>}
+      </section>
+
+      {d.video && (
+        <figure class="video">
+          <video controls preload="none" playsinline poster={d.video.poster ? url(`${base}${d.video.poster}`) : undefined} aria-label={d.video.title}>
+            <source src={url(`${base}${d.video.src}`)} type="video/mp4" />
+          </video>
+          <figcaption><strong>{d.video.title}.</strong> {d.video.caption}</figcaption>
+        </figure>
+      )}
+
+      <div class="prose">
+        <Content components={{ Callout, Quiz, Figure, BayesCorridorDemo }} />
+      </div>
+
+      {slides && (
+        <section class="slides" aria-labelledby="pres">
+          <h2 id="pres">Presentación</h2>
+          <div class="frame">
+            <iframe src={slideUrl} title={`Presentación: ${slides.data.title}`} loading="lazy" allowfullscreen></iframe>
+          </div>
+          <div class="slide-actions">
+            <a class="btn" href={slideUrl} target="_blank" rel="noopener">Abrir a pantalla completa</a>
+            <a class="btn" href={`${slideUrl}?print-pdf`} target="_blank" rel="noopener">Versión para PDF</a>
+          </div>
+          <p class="hint">Usa las flechas para avanzar. Pulsa <kbd>S</kbd> en la ventana completa para ver las notas del presentador. Para PDF, abre la versión para PDF y usa «Imprimir → Guardar como PDF».</p>
+        </section>
+      )}
+
+      {materials.length > 0 && (
+        <section class="materials" aria-labelledby="mat">
+          <h2 id="mat">Materiales</h2>
+          <ul>
+            {materials.map((m) => (
+              <li>
+                <a href={m.href} download>{m.title}</a>
+                <span class="fmeta">{m.ext} · {m.size}</span>
+                {m.description && <p>{m.description}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <nav class="pager" aria-label="Lecciones">
+        {prev ? (
+          <a class="prev" href={url(`${base}${lessonSlug(prev)}/`)}><span>← Anterior</span>{prev.data.title}</a>
+        ) : <span />}
+        {next ? (
+          <a class="next" href={url(`${base}${lessonSlug(next)}/`)}><span>Siguiente →</span>{next.data.title}</a>
+        ) : (
+          <a class="next" href={url(base)}><span>Fin del curso</span>Volver al temario</a>
+        )}
+      </nav>
+    </article>
+
+    {toc.length > 0 && (
+      <aside class="toc" aria-labelledby="toc-title">
+        <p class="eyebrow" id="toc-title">En esta lección</p>
+        <ol>
+          {toc.map((h) => <li class={`d${h.depth}`}><a href={`#${h.slug}`}>{h.text}</a></li>)}
+          {slides && <li class="d2"><a href="#pres">Presentación</a></li>}
+          {materials.length > 0 && <li class="d2"><a href="#mat">Materiales</a></li>}
+        </ol>
+      </aside>
+    )}
+  </div>
+</Base>
+
+<style>
+  .lesson-head { border-bottom: 1px solid var(--line); padding-block: 2rem 1.6rem; background: var(--surface); }
+  .crumbs { font-size: var(--step--1); color: var(--muted); margin-bottom: 1rem; }
+  h1 { font-size: var(--step-3); margin-top: 0.4rem; max-width: 30ch; }
+  .meta { color: var(--muted); margin: 0.6rem 0 0; font-size: var(--step--1); }
+
+  .lesson-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3rem; padding-top: 2rem; }
+  .lesson-main { display: grid; gap: 2rem; min-width: 0; max-width: var(--measure); }
+  .objectives { background: var(--accent-soft); border-radius: var(--radius); padding: 1rem 1.2rem; }
+  .objectives h2 { font-size: var(--step-0); }
+  .objectives ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+  .prereq { margin: 0.7rem 0 0; font-size: var(--step--1); color: var(--muted); }
+
+  .video { margin: 0; }
+  .video video { width: 100%; aspect-ratio: 16 / 9; background: #1c1c2e; border-radius: var(--radius); display: block; }
+  .video figcaption { font-size: var(--step--1); color: var(--muted); margin-top: 0.4rem; }
+
+  .slides, .materials { display: grid; gap: 0.8rem; }
+  .slides h2, .materials h2 { font-size: var(--step-2); scroll-margin-top: 5rem; }
+  .frame { aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: #1c1c2e; max-width: 100%; }
+  .frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .slide-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .hint { margin: 0; font-size: var(--step--1); color: var(--muted); }
+  kbd { font-family: var(--font-mono); font-size: 0.85em; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 0.3em; }
+
+  .materials ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
+  .materials li { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.8rem 1rem; }
+  .materials a { font-weight: 600; }
+  .fmeta { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); margin-left: 0.6rem; }
+  .materials p { margin: 0.3rem 0 0; color: var(--muted); font-size: var(--step--1); }
+
+  .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; border-top: 1px solid var(--line); padding-top: 1.5rem; }
+  .pager a { display: grid; gap: 0.2rem; padding: 0.9rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; color: var(--ink); font-weight: 600; background: var(--surface); }
+  .pager a:hover { border-color: var(--accent); }
+  .pager a span { font-family: var(--font-mono); font-size: 0.75rem; color: var(--accent); font-weight: 400; }
+  .pager .next { text-align: right; grid-column: 2; }
+
+  .toc { display: none; }
+  @media (min-width: 1100px) {
+    .lesson-grid { grid-template-columns: minmax(0, 1fr) 240px; }
+    .toc { display: block; position: sticky; top: 5rem; align-self: start; font-size: var(--step--1); }
+    .toc ol { list-style: none; padding: 0; margin: 0.6rem 0 0; display: grid; gap: 0.35rem; border-left: 1px solid var(--line); }
+    .toc li { padding-left: 0.9rem; }
+    .toc li.d3 { padding-left: 1.8rem; }
+    .toc a { color: var(--muted); text-decoration: none; }
+    .toc a:hover { color: var(--accent); }
+  }
+  @media (max-width: 560px) {
+    .pager { grid-template-columns: 1fr; }
+    .pager .next { grid-column: 1; }
+  }
+</style>

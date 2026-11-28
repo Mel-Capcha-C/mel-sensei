@@ -1,0 +1,99 @@
+---
+// Interactive histogram filter over the 20-cell corridor used throughout the course.
+// Self-contained: if the script fails, only this box shows an error.
+---
+<div class="demo" data-corridor-demo>
+  <div class="demo-head">
+    <p class="demo-label">Demo interactiva</p>
+    <p class="demo-status" aria-live="polite">Creencia uniforme: el dron puede estar en cualquier celda.</p>
+  </div>
+  <svg class="demo-chart" viewBox="0 0 640 230" role="img" aria-label="Histograma de la creencia sobre las 20 celdas del corredor"></svg>
+  <div class="demo-controls">
+    <button type="button" class="btn" data-act="door">Sensor: «veo una puerta»</button>
+    <button type="button" class="btn" data-act="wall">Sensor: «veo pared»</button>
+    <button type="button" class="btn" data-act="move">Mover 5 celdas →</button>
+    <button type="button" class="btn" data-act="reset">Reiniciar</button>
+  </div>
+  <ol class="demo-log" aria-label="Pasos aplicados"></ol>
+  <p class="demo-error" hidden>La demo no se pudo cargar. El resto de la lección funciona con normalidad.</p>
+  <noscript><p>Esta demo necesita JavaScript.</p></noscript>
+</div>
+
+<script>
+  const N = 20, DOORS = [2, 7, 15], P_HIT = 0.6, P_FALSE = 0.2, MOVE = 5, KERNEL = [0.1, 0.8, 0.1];
+  const norm = (p: number[]) => { const s = p.reduce((a, b) => a + b, 0); return p.map((v) => v / s); };
+  const likDoor = Array.from({ length: N }, (_, i) => (DOORS.includes(i) ? P_HIT : P_FALSE));
+  const likWall = likDoor.map((v) => 1 - v);
+  const update = (p: number[], lik: number[]) => norm(p.map((v, i) => v * lik[i]));
+  const predict = (p: number[]) => {
+    const sh = Array(N).fill(0);
+    for (let i = MOVE; i < N; i++) sh[i] = p[i - MOVE];
+    return norm(sh.map((_, i) => KERNEL.reduce((a, k, j) => {
+      const x = i + j - 1; return a + (x >= 0 && x < N ? k * sh[x] : 0);
+    }, 0)));
+  };
+  const NS = 'http://www.w3.org/2000/svg';
+
+  document.querySelectorAll<HTMLElement>('[data-corridor-demo]').forEach((root) => {
+    try {
+      const svg = root.querySelector('svg')!;
+      const status = root.querySelector<HTMLElement>('.demo-status')!;
+      const log = root.querySelector<HTMLOListElement>('.demo-log')!;
+      let bel = norm(Array(N).fill(1));
+      const W = 640, H = 170, top = 20, cw = W / N;
+      const el = (tag: string, attrs: Record<string, string | number>) => {
+        const e = document.createElementNS(NS, tag);
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+        return e;
+      };
+      const draw = () => {
+        svg.replaceChildren();
+        const max = Math.max(...bel, 0.0001);
+        const scale = Math.max(max, 0.12); // keep the uniform start from filling the box
+        const best = bel.indexOf(Math.max(...bel));
+        bel.forEach((v, i) => {
+          const h = Math.max((v / scale) * H, 1.5);
+          const r = el('rect', { x: i * cw + cw * 0.12, y: top + H - h, width: cw * 0.76, height: h, rx: 2, class: i === best && max > 0.2 ? 'bar best' : 'bar' });
+          const t = document.createElementNS(NS, 'title'); t.textContent = `Celda ${i}: ${v.toFixed(3)}`;
+          r.appendChild(t); svg.appendChild(r);
+          if (i % 5 === 0 || i === N - 1) svg.appendChild(Object.assign(el('text', { x: i * cw + cw / 2, y: top + H + 34, class: 'tick' }), { textContent: String(i) }));
+        });
+        svg.appendChild(el('line', { x1: 0, x2: W, y1: top + H, y2: top + H, class: 'axis' }));
+        DOORS.forEach((d) => svg.appendChild(el('rect', { x: d * cw + cw * 0.15, y: top + H + 5, width: cw * 0.7, height: 9, rx: 2, class: 'door' })));
+        status.textContent = max > 0.2
+          ? `Celda más probable: ${best} (bel = ${max.toFixed(3)}).`
+          : `Celda más probable: ${best} (bel = ${max.toFixed(3)}). Aún hay mucha incertidumbre.`;
+      };
+      const addLog = (text: string) => { const li = document.createElement('li'); li.textContent = text; log.appendChild(li); };
+      root.querySelectorAll<HTMLButtonElement>('button[data-act]').forEach((b) => b.addEventListener('click', () => {
+        const act = b.dataset.act;
+        if (act === 'door') { bel = update(bel, likDoor); addLog('Actualizar: puerta'); }
+        if (act === 'wall') { bel = update(bel, likWall); addLog('Actualizar: pared'); }
+        if (act === 'move') { bel = predict(bel); addLog('Predecir: +5 celdas'); }
+        if (act === 'reset') { bel = norm(Array(N).fill(1)); log.replaceChildren(); }
+        draw();
+      }));
+      draw();
+    } catch (e) {
+      root.querySelector<HTMLElement>('.demo-error')!.hidden = false;
+      console.error(e);
+    }
+  });
+</script>
+
+<style>
+  .demo { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; display: grid; gap: 0.8rem; }
+  .demo-head { display: grid; gap: 0.2rem; }
+  .demo-label { margin: 0; font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+  .demo-status { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .demo-chart { width: 100%; height: auto; display: block; }
+  .demo-chart :global(.bar) { fill: var(--accent); opacity: 0.75; }
+  .demo-chart :global(.bar.best) { opacity: 1; fill: var(--accent); stroke: var(--ink); stroke-width: 1.5; }
+  .demo-chart :global(.door) { fill: var(--gold); }
+  .demo-chart :global(.axis) { stroke: var(--muted); stroke-width: 1; }
+  .demo-chart :global(.tick) { fill: var(--muted); font-size: 13px; font-family: var(--font-mono); text-anchor: middle; }
+  .demo-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .demo-log { margin: 0; padding-left: 1.3rem; color: var(--muted); font-size: var(--step--1); display: flex; flex-wrap: wrap; gap: 0.2rem 1.6rem; }
+  .demo-log:empty { display: none; }
+  .demo-error { margin: 0; color: var(--red); }
+</style>

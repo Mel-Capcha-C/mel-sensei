@@ -1,0 +1,66 @@
+---
+interface Props {
+  question: string;
+  options: string[];
+  answer: number; // index of the correct option, starting at 0
+  explanation: string;
+}
+const { question, options, answer, explanation } = Astro.props;
+---
+<div class="quiz" data-quiz data-answer={answer}>
+  <p class="quiz-label">Autoevaluación</p>
+  <p class="quiz-q">{question}</p>
+  <div class="quiz-opts" role="group" aria-label="Opciones">
+    {options.map((o, i) => <button type="button" data-i={i}>{o}</button>)}
+  </div>
+  <p class="quiz-feedback" aria-live="polite"></p>
+  <p class="quiz-expl" hidden>{explanation}</p>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-quiz]').forEach((quiz) => {
+    const answer = Number(quiz.dataset.answer);
+    const feedback = quiz.querySelector<HTMLElement>('.quiz-feedback')!;
+    const expl = quiz.querySelector<HTMLElement>('.quiz-expl')!;
+    quiz.querySelectorAll<HTMLButtonElement>('button[data-i]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ok = Number(btn.dataset.i) === answer;
+        btn.classList.add(ok ? 'is-right' : 'is-wrong');
+        if (ok) {
+          feedback.textContent = '¡Correcto!';
+          expl.hidden = false;
+          quiz.querySelectorAll<HTMLButtonElement>('button[data-i]').forEach((b) => (b.disabled = true));
+        } else {
+          feedback.textContent = 'Todavía no. Intenta con otra opción.';
+        }
+      });
+    });
+  });
+</script>
+
+<style>
+  .quiz {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1rem 1.1rem;
+    display: grid;
+    gap: 0.6rem;
+  }
+  .quiz-label {
+    margin: 0; font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--accent); font-weight: 600;
+  }
+  .quiz-q { margin: 0; font-weight: 600; }
+  .quiz-opts { display: grid; gap: 0.5rem; }
+  .quiz-opts button {
+    text-align: left; font: inherit; padding: 0.55rem 0.8rem; border-radius: 8px; cursor: pointer;
+    background: var(--bg); color: var(--ink); border: 1px solid var(--line);
+  }
+  .quiz-opts button:hover:not(:disabled) { border-color: var(--accent); }
+  .quiz-opts button:disabled { cursor: default; }
+  .quiz-opts button.is-right { background: var(--green-soft); border-color: var(--green); }
+  .quiz-opts button.is-wrong { background: var(--red-soft); border-color: var(--red); }
+  .quiz-feedback { margin: 0; font-weight: 600; min-height: 1.5em; }
+  .quiz-expl { margin: 0; color: var(--muted); }
+</style>

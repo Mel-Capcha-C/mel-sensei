@@ -1,0 +1,117 @@
+---
+title: "La creencia: una probabilidad para cada posición"
+course: bayes-filter
+order: 1
+duration: 15
+description: "Por qué un robot no guarda una posición, sino una distribución."
+objectives:
+  - Explicar por qué un robot representa su posición como una distribución de probabilidad.
+  - Construir la creencia inicial uniforme para un corredor de 20 celdas.
+  - Verificar que una creencia válida suma 1.
+prerequisites:
+  - Qué es una probabilidad
+slides: bayes-filter/creencia
+video:
+  src: videos/BeliefIntro.mp4
+  poster: videos/BeliefIntro.jpg
+  title: "¿Dónde está el dron?"
+  caption: "El corredor, sus tres puertas y la creencia uniforme inicial (19 s)."
+materials:
+  - title: Código de las animaciones (Manim)
+    file: animaciones_manim.py
+    description: "Escenas de Manim Community Edition usadas en el curso. Se renderizan con «manim -pqh animaciones_manim.py BeliefIntro»."
+updated: 2026-11-28
+---
+
+## El problema: un dron sin GPS
+
+Dentro de un almacén, un túnel o bajo un puente, el GPS desaparece o se equivoca.
+Los sensores de movimiento del dron (la IMU) acumulan pequeños errores cada segundo,
+y la cámara reconoce puntos de referencia pero a veces los confunde.
+
+Aun así, los drones mantienen su posición con mucha precisión. El truco no es tener
+un sensor perfecto, sino **combinar sensores imperfectos con cuidado**. El filtro de
+Bayes es la receta para hacerlo.
+
+## Nuestro mundo de ejemplo
+
+Durante todo el curso usaremos el mismo escenario:
+
+- Un corredor de **20 celdas**, numeradas de 0 a 19.
+- Tres **puertas** en las celdas **2, 7 y 15**. La cámara del dron puede verlas.
+- El dron empieza en la celda 2, pero **él no lo sabe**.
+
+<Figure
+  src="bayes-filter/imagenes/corredor-uniforme.png"
+  alt="Corredor con tres puertas doradas y veinte barras azules de la misma altura, una por celda."
+  caption="El corredor visto desde arriba. Cada barra azul es la creencia de una celda; al inicio todas miden lo mismo."
+/>
+
+## Creencia en lugar de certeza
+
+El cambio de mentalidad clave es este: el dron **no guarda una sola posición**
+(«estoy en la celda 7»). Guarda una probabilidad para **cada** posición posible.
+A esa lista de probabilidades la llamamos **creencia** y la escribimos así:
+
+$$
+bel(x_t) = p(x_t \mid z_{1:t},\, u_{1:t}) \tag{1}
+$$
+
+Se lee: «la probabilidad de estar en la posición $x_t$, dado todo lo que he medido
+($z$) y todas las órdenes de movimiento que he dado ($u$) hasta ahora».
+
+<Callout type="idea">
+Una creencia es un histograma: una barra por cada posición posible. Más alta la barra,
+más convencido está el dron de estar ahí.
+</Callout>
+
+## La creencia inicial
+
+Al principio el dron no tiene ninguna información. Lo más honesto es repartir la
+creencia por igual entre las 20 celdas:
+
+$$
+bel(x_0) = \frac{1}{20} = 0.05 \quad \text{para cada celda} \tag{2}
+$$
+
+Y como es una distribución de probabilidad, todas las barras juntas deben sumar 1:
+
+$$
+\sum_{x=0}^{19} bel(x) = 20 \times 0.05 = 1 \tag{3}
+$$
+
+En código, con NumPy:
+
+```python title="creencia_inicial.py"
+import numpy as np
+
+N = 20
+bel = np.full(N, 1.0 / N)   # 0.05 en cada celda
+
+print(bel.sum())            # 1.0
+```
+
+<Callout type="cuidado">
+Si en algún momento tu creencia no suma 1, algo está mal. En la lección 2 veremos
+el paso de **normalizar**, que se encarga de que siempre sume 1.
+</Callout>
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="Si el corredor tuviera 40 celdas y el dron no supiera nada, ¿cuánto valdría bel(x) en cada celda?"
+  options={['0.05', '0.025', '0.4', '1']}
+  answer={1}
+  explanation="Uniforme sobre 40 celdas: 1/40 = 0.025. Las 40 barras juntas siguen sumando 1."
+/>
+
+<Quiz
+  question="¿Qué representa bel(x = 7) = 0.30?"
+  options={[
+    'Que el dron está en la celda 7 el 30 % del tiempo',
+    'Que el dron cree con un 30 % de probabilidad estar en la celda 7, según lo que ha visto',
+    'Que la celda 7 mide un 30 % del corredor',
+  ]}
+  answer={1}
+  explanation="La creencia es la probabilidad de cada posición dada la información disponible. No es una frecuencia ni una medida física."
+/>

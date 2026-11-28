@@ -1,0 +1,43 @@
+---
+import Base from '../../layouts/Base.astro';
+import CourseCard from '../../components/CourseCard.astro';
+import { SITE } from '../../site.config';
+import { getCourses, getLessons } from '../../lib/content';
+
+const courses = await getCourses();
+const cards = await Promise.all(
+  courses.map(async (c) => {
+    const lessons = await getLessons(c.id);
+    return { course: c, lessonCount: lessons.length, minutes: lessons.reduce((a, l) => a + l.data.duration, 0) };
+  }),
+);
+---
+<Base title="Cursos" description={`Todos los cursos de ${SITE.name}.`}>
+  <div class="wrap page">
+    <header>
+      <p class="eyebrow">Catálogo</p>
+      <h1>Cursos</h1>
+      <p class="lede">Cada curso es una secuencia de lecciones con teoría, código, ejercicios y su presentación.</p>
+    </header>
+    <div class="grid">
+      {cards.map((c) => <CourseCard {...c} />)}
+    </div>
+    {SITE.upcoming.length > 0 && (
+      <section>
+        <h2>Próximamente</h2>
+        <ul class="upcoming">
+          {SITE.upcoming.map((u) => <li><strong>{u.title}.</strong> {u.description}</li>)}
+        </ul>
+      </section>
+    )}
+  </div>
+</Base>
+
+<style>
+  .page { padding-block: 2.5rem; display: grid; gap: 2rem; }
+  h1 { font-size: var(--step-3); margin-top: 0.3rem; }
+  h2 { font-size: var(--step-1); }
+  .lede { color: var(--muted); max-width: 60ch; margin: 0.6rem 0 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 1.2rem; align-items: start; }
+  .upcoming { color: var(--muted); padding-left: 1.2rem; margin: 0.6rem 0 0; }
+</style>

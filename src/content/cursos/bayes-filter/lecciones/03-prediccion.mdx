@@ -1,0 +1,106 @@
+---
+title: "Predicción: el modelo de movimiento"
+course: bayes-filter
+order: 3
+duration: 20
+description: "Qué le pasa a la creencia cuando el dron se mueve."
+objectives:
+  - Describir el modelo de movimiento p(x_t | u_t, x_{t-1}) con un núcleo de ruido.
+  - Aplicar la predicción como desplazamiento más convolución.
+  - Explicar por qué predecir siempre aumenta la incertidumbre.
+prerequisites:
+  - "Lección 2: actualización"
+slides: bayes-filter/prediccion
+updated: 2026-11-28
+---
+
+## El dron se mueve
+
+Después de ver una puerta, el dron recibe la orden $u$: **avanzar 5 celdas a la derecha**.
+Si fuera perfecto, toda la creencia se desplazaría 5 celdas. Pero los motores nunca
+obedecen exactamente.
+
+## El modelo de movimiento
+
+El **modelo de movimiento** dice a dónde puede llegar el dron, dada la orden y su posición
+anterior. Para el nuestro:
+
+| Resultado real | Probabilidad |
+|---|---|
+| Avanza 4 celdas (se queda corto) | 0.1 |
+| Avanza 5 celdas (exacto) | 0.8 |
+| Avanza 6 celdas (se pasa) | 0.1 |
+
+A esta lista $[0.1,\ 0.8,\ 0.1]$ la llamamos **núcleo** de movimiento.
+
+## La predicción como suma de caminos
+
+Para saber cuánto creer que estoy en la celda $x_t$, sumo todos los caminos que llegan
+ahí desde cada posición anterior posible:
+
+$$
+\overline{bel}(x_t) = \sum_{x_{t-1}} p(x_t \mid u_t, x_{t-1}) \; bel(x_{t-1}) \tag{7}
+$$
+
+En la práctica son dos operaciones:
+
+1. **Desplazar** toda la creencia 5 celdas.
+2. **Difuminar**: convolucionar con el núcleo, para repartir un poco hacia los vecinos.
+
+```python title="predecir.py"
+import numpy as np
+
+N = 20
+NUCLEO = np.array([0.1, 0.8, 0.1])
+
+def predecir(bel, u):
+    desplazada = np.zeros(N)
+    desplazada[u:] = bel[:N - u]                 # 1) desplazar
+    difuminada = np.convolve(desplazada, NUCLEO, mode="same")  # 2) difuminar
+    return difuminada / difuminada.sum()         # 3) renormalizar (ver abajo)
+```
+
+## El borde del corredor
+
+Antes de moverse, el dron tenía creencia en las celdas 15 a 19. Si estuviera ahí,
+avanzar 5 celdas lo sacaría del corredor. Como sabemos que **sigue dentro**, esas
+hipótesis se descartan. Después de desplazar y difuminar queda el **72.7 %** de la
+probabilidad, y se renormaliza para que vuelva a sumar 1.
+
+<Callout type="nota">
+Es una decisión de modelado: elegimos un corredor cerrado del que el dron no puede salir.
+Otra opción sería un corredor circular, donde la celda 19 conecta con la 0.
+</Callout>
+
+## Antes y después
+
+Partimos de la creencia tras ver la primera puerta (0.115 en las celdas 2, 7 y 15):
+
+| Celda | Antes de moverse | Después de predecir |
+|---|---|---|
+| 2 | 0.115 | 0.000 |
+| 7 | 0.115 | 0.138 |
+| 12 | 0.038 | 0.138 |
+| 15 | 0.115 | 0.053 |
+
+Los picos que estaban en 2 y 7 aparecen ahora en 7 y 12, **más bajos y más anchos**.
+El pico de la celda 15 desapareció por el borde del corredor.
+
+<Callout type="idea" title="Predecir siempre añade duda">
+Desplazar no cambia la forma, pero difuminar reparte probabilidad entre vecinos y nunca
+la concentra. Es como caminar con los ojos cerrados: sabes más o menos cuánto avanzaste,
+pero cada paso suma un poco de incertidumbre. Solo una nueva lectura del sensor puede
+volver a concentrar la creencia.
+</Callout>
+
+<Quiz
+  question="Si el núcleo fuera [0, 1, 0] (un dron perfecto), ¿qué haría la predicción?"
+  options={[
+    'Difuminar más la creencia',
+    'Solo desplazarla, sin perder nitidez',
+    'Volverla uniforme',
+    'Concentrarla en una celda',
+  ]}
+  answer={1}
+  explanation="Con movimiento perfecto no hay ruido que repartir: la creencia se traslada intacta. Cualquier ruido real la ensancha."
+/>

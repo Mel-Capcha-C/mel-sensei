@@ -1,0 +1,131 @@
+/* Mel Sensei design tokens.
+   Layout: one reading column (≈68ch) for lessons, with a sticky table of contents
+   on wide screens; course grids collapse to one column on phones. */
+:root {
+  --bg: #f6f7fb;
+  --surface: #ffffff;
+  --surface-2: #eef1f7;
+  --ink: #1c1c2e;
+  --muted: #565a6e;
+  --line: #d8dbe6;
+  --accent: #1b7f9e;          /* blue, readable on light */
+  --accent-soft: #dcf0f6;
+  --gold: #8a6a00;
+  --gold-soft: #fff3c4;
+  --red: #b83a25;
+  --red-soft: #fbe3de;
+  --green: #1f7a4d;
+  --green-soft: #dcf3e6;
+  --navy: #1c1c2e;            /* brand ground, same as the Manim animations */
+
+  --font-display: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.3rem;
+  --step-2: 1.65rem;
+  --step-3: 2.2rem;
+  --step-4: clamp(2.4rem, 6vw, 3.6rem);
+
+  --radius: 10px;
+  --measure: 68ch;
+  --gutter-l: max(16px, env(safe-area-inset-left, 0px));
+  --gutter-r: max(16px, env(safe-area-inset-right, 0px));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #14141f; --surface: #1e1e2f; --surface-2: #26263a; --ink: #eceef6; --muted: #a6aabd;
+    --line: #34354c; --accent: #58c4dd; --accent-soft: #173845; --gold: #ffd700; --gold-soft: #3a3312;
+    --red: #f08068; --red-soft: #45241f; --green: #6fd39f; --green-soft: #183a2a; --navy: #0f0f1a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme='dark'] {
+  --bg: #14141f; --surface: #1e1e2f; --surface-2: #26263a; --ink: #eceef6; --muted: #a6aabd;
+  --line: #34354c; --accent: #58c4dd; --accent-soft: #173845; --gold: #ffd700; --gold-soft: #3a3312;
+  --red: #f08068; --red-soft: #45241f; --green: #6fd39f; --green-soft: #183a2a; --navy: #0f0f1a;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--step-0);
+  line-height: 1.65;
+}
+img, video, iframe { max-width: 100%; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; margin: 0; }
+a { color: var(--accent); text-underline-offset: 0.18em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+code { font-family: var(--font-mono); font-size: 0.9em; }
+.wrap {
+  max-width: 1180px;
+  margin-inline: auto;
+  padding-left: var(--gutter-l);
+  padding-right: var(--gutter-r);
+}
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.skip-link { position: absolute; left: -999px; top: 0; }
+.skip-link:focus { left: 16px; top: 8px; z-index: 100; background: var(--surface); padding: 0.5rem 1rem; }
+
+/* Buttons and chips */
+.btn {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  font: inherit; font-size: var(--step--1); font-weight: 600;
+  padding: 0.5rem 1rem; border-radius: 8px; cursor: pointer; text-decoration: none;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+}
+.btn:hover { border-color: var(--accent); }
+.btn-primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.btn-primary:hover { background: var(--accent); border-color: var(--accent); color: var(--navy); }
+.chip {
+  display: inline-block; font-size: 0.78rem; font-weight: 600;
+  padding: 0.12rem 0.6rem; border-radius: 999px; background: var(--surface-2); color: var(--muted);
+}
+
+/* Lesson prose */
+.prose { max-width: var(--measure); min-width: 0; }
+.prose > * + * { margin-top: 1.1rem; }
+.prose h2 { font-size: var(--step-2); margin-top: 2.6rem; scroll-margin-top: 5rem; }
+.prose h3 { font-size: var(--step-1); margin-top: 1.8rem; scroll-margin-top: 5rem; }
+.prose p, .prose ul, .prose ol { margin-bottom: 0; }
+.prose ul, .prose ol { padding-left: 1.3rem; }
+.prose li + li { margin-top: 0.35rem; }
+.prose .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.4rem 0; }
+@media (max-width: 560px) {
+  /* Narrow screens: let the equation number follow the formula instead of overlapping it */
+  .prose .katex-display > .katex > .katex-html > .tag { position: static; padding-left: 0.75em; }
+}
+.prose table { border-collapse: collapse; width: 100%; font-size: var(--step--1); font-variant-numeric: tabular-nums; }
+.prose .table-wrap, .prose table { display: block; overflow-x: auto; }
+.prose th, .prose td { border-bottom: 1px solid var(--line); padding: 0.5rem 0.75rem; text-align: left; }
+.prose th { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.prose blockquote { margin-inline: 0; padding-left: 1rem; border-left: 3px solid var(--line); color: var(--muted); }
+.prose details {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem 1rem;
+}
+.prose details summary { cursor: pointer; font-weight: 600; }
+.prose details[open] summary { margin-bottom: 0.5rem; }
+.prose figure { margin: 1.6rem 0; }
+.prose figcaption { font-size: var(--step--1); color: var(--muted); margin-top: 0.4rem; }
+.prose :not(pre) > code { background: var(--surface-2); padding: 0.1em 0.35em; border-radius: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

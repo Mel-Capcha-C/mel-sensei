@@ -1,0 +1,115 @@
+---
+import Base from '../layouts/Base.astro';
+import CourseCard from '../components/CourseCard.astro';
+import { SITE, url } from '../site.config';
+import { getCourses, getLessons } from '../lib/content';
+
+const courses = await getCourses();
+const cards = await Promise.all(
+  courses.map(async (c) => {
+    const lessons = await getLessons(c.id);
+    return { course: c, lessonCount: lessons.length, minutes: lessons.reduce((a, l) => a + l.data.duration, 0) };
+  }),
+);
+---
+<Base>
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-text">
+        <p class="eyebrow">Cursos · lecciones · presentaciones</p>
+        <h1>{SITE.name}</h1>
+        <p class="tagline">{SITE.tagline}</p>
+        <p class="lede">{SITE.description}</p>
+        <div class="actions">
+          <a class="btn btn-primary" href={url('/cursos/')}>Ver cursos</a>
+          <a class="btn" href={url('/#acerca')}>Acerca de mí</a>
+        </div>
+      </div>
+      <figure class="hero-belief" aria-label="Ejemplo de creencia de un filtro de Bayes: una barra alta en la celda 7">
+        <svg viewBox="0 0 300 170" role="img" aria-hidden="true">
+          {[0, 0, 0, 0, 0.004, 0.034, 0.046, 0.299, 0.046, 0.038, 0.038, 0.046, 0.1, 0.046, 0.038, 0.115, 0.038, 0.038, 0.038, 0.034].map((v, i) => {
+            const h = Math.max((v / 0.299) * 120, 2);
+            return <rect x={i * 15 + 2} y={135 - h} width="11" height={h} rx="1.5" class={i === 7 ? 'peak' : 'bar'} />;
+          })}
+          <line x1="0" x2="300" y1="135.5" y2="135.5" class="axis" />
+          {[2, 7, 15].map((d) => <rect x={d * 15 + 2} y="141" width="11" height="6" rx="1" class="door" />)}
+        </svg>
+        <figcaption>bel(x) tras dos ciclos de predicción y actualización</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="wrap section">
+    <div class="section-head">
+      <h2>Cursos</h2>
+      <a href={url('/cursos/')}>Todos los cursos →</a>
+    </div>
+    <div class="grid">
+      {cards.map((c) => <CourseCard {...c} />)}
+      {SITE.upcoming.map((u) => (
+        <article class="upcoming">
+          <span class="chip">Próximamente</span>
+          <h3>{u.title}</h3>
+          <p>{u.description}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="wrap section" id="acerca">
+    <div class="about">
+      <div>
+        <p class="eyebrow">Acerca</p>
+        <h2>{SITE.author.name}</h2>
+      </div>
+      <div class="about-body">
+        <p>{SITE.author.bio}</p>
+        <ul class="contact">
+          {SITE.links.map((l) => <li><a href={l.href} rel="me noopener">{l.label}</a></li>)}
+          <li>Correo: <a class="email" href={`mailto:${SITE.email}`}>{SITE.email}</a></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .hero { background: var(--navy); color: #fff; padding-block: 3.5rem 3rem; }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 2.5rem; align-items: center; }
+  .hero .eyebrow { color: #9fd8ea; }
+  h1 { font-size: var(--step-4); margin-top: 0.5rem; letter-spacing: -0.01em; }
+  .tagline { font-family: var(--font-display); font-size: var(--step-1); color: #ffd700; margin: 0.5rem 0 0; }
+  .lede { color: #c9ccdd; max-width: 54ch; margin: 1rem 0 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.6rem; }
+  .hero .btn { background: transparent; color: #fff; border-color: #4a4b6a; }
+  .hero .btn-primary { background: #58c4dd; color: #1c1c2e; border-color: #58c4dd; }
+  .hero .btn-primary:hover { background: #ffd700; border-color: #ffd700; }
+  .hero-belief { margin: 0; }
+  .hero-belief svg { width: 100%; height: auto; display: block; }
+  .hero-belief .bar { fill: #58c4dd; opacity: 0.55; }
+  .hero-belief .peak { fill: #58c4dd; }
+  .hero-belief .axis { stroke: #6b6f88; }
+  .hero-belief .door { fill: #ffd700; }
+  .hero-belief figcaption { font-family: var(--font-mono); font-size: 0.75rem; color: #9da1b8; margin-top: 0.4rem; }
+
+  .section { padding-top: 3.5rem; display: grid; gap: 1.4rem; }
+  .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+  h2 { font-size: var(--step-2); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 1.2rem; align-items: start; }
+  .upcoming {
+    border: 1px dashed var(--line); border-radius: var(--radius); padding: 1.2rem; display: grid; gap: 0.6rem; align-content: start;
+  }
+  .upcoming h3 { font-size: var(--step-1); }
+  .upcoming p { margin: 0; color: var(--muted); }
+  .upcoming .chip { justify-self: start; background: var(--gold-soft); color: var(--ink); }
+
+  .about { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 2rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.6rem; }
+  .about-body p { margin: 0; max-width: 60ch; }
+  .contact { list-style: none; padding: 0; margin: 1rem 0 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
+  .email { font-family: var(--font-mono); font-size: 0.9em; user-select: all; }
+
+  @media (max-width: 760px) {
+    .hero-grid, .about { grid-template-columns: 1fr; }
+    .hero-belief { max-width: 320px; }
+  }
+</style>

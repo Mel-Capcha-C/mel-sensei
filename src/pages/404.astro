@@ -1,0 +1,18 @@
+---
+import Base from '../layouts/Base.astro';
+import { url } from '../site.config';
+---
+<Base title="Página no encontrada">
+  <div class="wrap nf">
+    <p class="eyebrow">Error 404</p>
+    <h1>Esta página no está en el corredor</h1>
+    <p>La creencia en esta dirección es cero. Prueba desde la lista de cursos.</p>
+    <a class="btn btn-primary" href={url('/cursos/')}>Ver cursos</a>
+  </div>
+</Base>
+
+<style>
+  .nf { padding-block: 4rem; display: grid; gap: 1rem; justify-items: start; }
+  h1 { font-size: var(--step-3); }
+  p { margin: 0; color: var(--muted); }
+</style>

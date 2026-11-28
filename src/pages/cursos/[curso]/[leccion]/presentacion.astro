@@ -1,0 +1,102 @@
+---
+import '@fontsource/space-grotesk/500.css';
+import '@fontsource/space-grotesk/700.css';
+import '@fontsource/ibm-plex-sans/400.css';
+import '@fontsource/ibm-plex-sans/600.css';
+import '@fontsource/ibm-plex-mono/400.css';
+import 'katex/dist/katex.min.css';
+import 'reveal.js/dist/reveal.css';
+import { getEntry } from 'astro:content';
+import { SITE } from '../../../../site.config';
+import { getCourses, getLessons, lessonSlug } from '../../../../lib/content';
+import { renderSlides } from '../../../../lib/slides';
+
+export async function getStaticPaths() {
+  const courses = await getCourses();
+  const paths = [];
+  for (const course of courses) {
+    for (const lesson of await getLessons(course.id)) {
+      if (lesson.data.slides) paths.push({ params: { curso: course.id, leccion: lessonSlug(lesson) }, props: { lesson } });
+    }
+  }
+  return paths;
+}
+
+const { lesson } = Astro.props;
+const deck = await getEntry(lesson.data.slides!);
+if (!deck) throw new Error(`Presentación no encontrada para ${lesson.id}`);
+const slides = await renderSlides(deck.body ?? '');
+---
+<!doctype html>
+<html lang={SITE.lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{deck.data.title} · {SITE.name}</title>
+    <meta name="robots" content="noindex" />
+  </head>
+  <body>
+    <div class="reveal">
+      <div class="slides">
+        {slides.map((s) => (
+          <section>
+            <Fragment set:html={s.html} />
+            {s.notes && <aside class="notes" set:html={s.notes} />}
+          </section>
+        ))}
+      </div>
+    </div>
+    <script>
+      import Reveal from 'reveal.js';
+      import Notes from 'reveal.js/plugin/notes/notes.esm.js';
+      const deck = new Reveal({
+        plugins: [Notes],
+        hash: true,
+        slideNumber: 'c/t',
+        width: 1280,
+        height: 720,
+        margin: 0.06,
+        transition: 'slide',
+        pdfSeparateFragments: false,
+      });
+      deck.initialize();
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --r-background-color: #1c1c2e;
+    --r-main-font: 'IBM Plex Sans', system-ui, sans-serif;
+    --r-main-font-size: 34px;
+    --r-main-color: #eceef6;
+    --r-heading-font: 'Space Grotesk', system-ui, sans-serif;
+    --r-heading-color: #ffffff;
+    --r-link-color: #58c4dd;
+  }
+  html, body, .reveal-viewport { margin: 0; height: 100%; background: #1c1c2e; }
+  .reveal .slide-number a { color: inherit; text-decoration: none; }
+  .reveal { font-family: var(--r-main-font); font-size: var(--r-main-font-size); color: var(--r-main-color); }
+  .reveal .slides { text-align: left; }
+  .reveal .slides section { height: 100%; }
+  .reveal h1, .reveal h2, .reveal h3 { font-family: var(--r-heading-font); color: var(--r-heading-color); line-height: 1.15; margin: 0 0 0.6em; }
+  .reveal h1 { font-size: 2.2em; }
+  .reveal h2 { font-size: 1.5em; }
+  .reveal h3 { font-size: 1.1em; color: #ffd700; }
+  .reveal p, .reveal li { line-height: 1.4; }
+  .reveal ul, .reveal ol { margin: 0 0 0 1.1em; }
+  .reveal li + li { margin-top: 0.35em; }
+  .reveal strong { color: #ffd700; }
+  .reveal em { color: #58c4dd; font-style: normal; }
+  .reveal code { font-family: 'IBM Plex Mono', monospace; font-size: 0.85em; background: #2a2a44; padding: 0.05em 0.3em; border-radius: 4px; }
+  .reveal pre { font-size: 0.6em; background: #15152a; padding: 0.8em 1em; border-radius: 8px; box-shadow: none; width: 100%; }
+  .reveal pre code { background: none; padding: 0; }
+  .reveal table { border-collapse: collapse; font-size: 0.8em; font-variant-numeric: tabular-nums; }
+  .reveal th, .reveal td { border-bottom: 1px solid #3e3f5c; padding: 0.3em 0.8em; text-align: left; }
+  .reveal blockquote { border-left: 4px solid #58c4dd; padding-left: 0.8em; margin: 0; color: #c9ccdd; }
+  .reveal img { max-height: 520px; border-radius: 8px; }
+  .reveal .katex { font-size: 1.05em; }
+  .reveal .slide-number { background: transparent; color: #9da1b8; font-family: 'IBM Plex Mono', monospace; }
+  .reveal .controls { color: #58c4dd; }
+  .reveal .progress { color: #ffd700; }
+</style>

@@ -1,0 +1,97 @@
+---
+import { render } from 'astro:content';
+import Base from '../../../layouts/Base.astro';
+import { url } from '../../../site.config';
+import { getCourses, getLessons, lessonSlug, formatMinutes } from '../../../lib/content';
+
+export async function getStaticPaths() {
+  const courses = await getCourses();
+  return courses.map((course) => ({ params: { curso: course.id }, props: { course } }));
+}
+
+const { course } = Astro.props;
+const { title, description, level, prerequisites, tags } = course.data;
+const lessons = await getLessons(course.id);
+const total = lessons.reduce((a, l) => a + l.data.duration, 0);
+const { Content } = await render(course);
+---
+<Base title={title} description={description}>
+  <header class="course-hero">
+    <div class="wrap">
+      <nav class="crumbs" aria-label="Ruta"><a href={url('/cursos/')}>Cursos</a> /</nav>
+      <h1>{title}</h1>
+      <p class="lede">{description}</p>
+      <dl class="facts">
+        <div><dt>Nivel</dt><dd>{level}</dd></div>
+        <div><dt>Lecciones</dt><dd>{lessons.length}</dd></div>
+        <div><dt>Duración</dt><dd>{formatMinutes(total)}</dd></div>
+      </dl>
+      {lessons[0] && <a class="btn btn-primary start" href={url(`/cursos/${course.id}/${lessonSlug(lessons[0])}/`)}>Empezar el curso</a>}
+    </div>
+  </header>
+
+  <div class="wrap layout">
+    <section aria-labelledby="temario">
+      <h2 id="temario">Temario</h2>
+      <ol class="lessons">
+        {lessons.map((l) => (
+          <li>
+            <a href={url(`/cursos/${course.id}/${lessonSlug(l)}/`)}>
+              <span class="num">{String(l.data.order).padStart(2, '0')}</span>
+              <span class="ltext">
+                <span class="ltitle">{l.data.title}</span>
+                {l.data.description && <span class="ldesc">{l.data.description}</span>}
+              </span>
+              <span class="ldur">{formatMinutes(l.data.duration)}</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </section>
+    <aside class="side">
+      {prerequisites.length > 0 && (
+        <div class="box">
+          <h2>Antes de empezar</h2>
+          <ul>{prerequisites.map((p) => <li>{p}</li>)}</ul>
+        </div>
+      )}
+      <div class="box prose about-course"><Content /></div>
+      {tags.length > 0 && <div class="tags">{tags.map((t) => <span class="chip">{t}</span>)}</div>}
+    </aside>
+  </div>
+</Base>
+
+<style>
+  .course-hero { background: var(--navy); color: #fff; padding-block: 2.5rem 2.2rem; }
+  .crumbs a { color: #9fd8ea; }
+  .crumbs { color: #9fd8ea; font-size: var(--step--1); }
+  h1 { font-size: var(--step-3); margin-top: 0.5rem; max-width: 26ch; }
+  .lede { color: #c9ccdd; max-width: 62ch; margin: 0.8rem 0 0; }
+  .facts { display: flex; flex-wrap: wrap; gap: 0.6rem 2.2rem; margin: 1.4rem 0 0; }
+  .facts dt { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: #9da1b8; }
+  .facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .start { margin-top: 1.5rem; background: #58c4dd; color: #1c1c2e; border-color: #58c4dd; }
+  .start:hover { background: #ffd700; border-color: #ffd700; color: #1c1c2e; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px); gap: 2.5rem; padding-top: 2.5rem; align-items: start; }
+  h2 { font-size: var(--step-1); }
+  .lessons { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: 0.6rem; }
+  .lessons a {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1rem; align-items: baseline;
+    padding: 0.9rem 1.1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    text-decoration: none; color: var(--ink);
+  }
+  .lessons a:hover { border-color: var(--accent); }
+  .num { font-family: var(--font-mono); font-weight: 600; color: var(--accent); }
+  .ltext { display: grid; gap: 0.15rem; }
+  .ltitle { font-weight: 600; }
+  .ldesc { color: var(--muted); font-size: var(--step--1); }
+  .ldur { font-family: var(--font-mono); font-size: var(--step--1); color: var(--muted); white-space: nowrap; }
+  .side { display: grid; gap: 1rem; }
+  .box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; }
+  .box ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+  .about-course { font-size: var(--step--1); }
+  .about-course :global(h2) { margin-top: 0; font-size: var(--step-0); }
+  .tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+</style>

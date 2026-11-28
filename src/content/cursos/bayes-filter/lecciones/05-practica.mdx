@@ -1,0 +1,125 @@
+---
+title: "Práctica: programa el corredor"
+course: bayes-filter
+order: 5
+duration: 30
+description: "El filtro completo en unas 15 líneas de NumPy, con ejercicios."
+objectives:
+  - Implementar los pasos de predicción y actualización en Python.
+  - Reproducir el resultado del curso (celda 7 con bel ≈ 0.299).
+  - Modificar el modelo del sensor y las lecturas, y explicar los cambios en la creencia.
+prerequisites:
+  - "Lecciones 1 a 4"
+  - Python 3 con NumPy (matplotlib es opcional)
+slides: bayes-filter/practica
+materials:
+  - title: corredor.py
+    file: corredor.py
+    description: "Solución completa y comentada. Ejecútala con «python corredor.py»."
+  - title: Ejercicios con solución
+    file: ejercicios.md
+    description: "Cuatro ejercicios: uno a mano, dos con código y uno para pensar."
+updated: 2026-11-28
+---
+
+## Lo que vas a construir
+
+Un programa que repite el ejemplo del curso y muestra la creencia en cada paso:
+
+```text title="Salida esperada"
+Inicio                   celda más probable =  0  bel = 0.050
+Actualizar (puerta)      celda más probable =  2  bel = 0.115
+Predecir (+5)            celda más probable =  7  bel = 0.138
+Actualizar (puerta)      celda más probable =  7  bel = 0.299
+```
+
+En el primer paso todas las celdas empatan en 0.050, y `argmax` devuelve la primera (la 0).
+
+## Paso 1: el mundo y los modelos
+
+```python title="corredor.py"
+import numpy as np
+
+N = 20
+PUERTAS = [2, 7, 15]
+P_ACIERTO = 0.6              # p(ver puerta | hay puerta)
+P_FALSA = 0.2                # p(ver puerta | no hay puerta)
+NUCLEO = np.array([0.1, 0.8, 0.1])
+
+def normalizar(p):
+    return p / p.sum()
+```
+
+## Paso 2: actualizar
+
+```python title="corredor.py"
+def verosimilitud(z):
+    p_puerta = np.full(N, P_FALSA)
+    p_puerta[PUERTAS] = P_ACIERTO
+    return p_puerta if z == "puerta" else 1.0 - p_puerta
+
+def actualizar(bel, z):
+    return normalizar(verosimilitud(z) * bel)
+```
+
+Fíjate en la lectura `"pared"`: si la probabilidad de ver puerta es 0.6, la de **no**
+verla es 0.4. Por eso basta con `1.0 - p_puerta`.
+
+## Paso 3: predecir
+
+```python title="corredor.py"
+def predecir(bel, u):
+    desplazada = np.zeros(N)
+    desplazada[u:] = bel[:N - u]
+    difuminada = np.convolve(desplazada, NUCLEO, mode="same")
+    return normalizar(difuminada)
+```
+
+## Paso 4: el ciclo
+
+```python title="corredor.py"
+bel = np.full(N, 1.0 / N)
+bel = actualizar(bel, "puerta")
+bel = predecir(bel, 5)
+bel = actualizar(bel, "puerta")
+print(np.argmax(bel), bel.max().round(3))   # 7 0.299
+```
+
+<Callout type="cuidado" title="Errores frecuentes">
+- Olvidar normalizar después de multiplicar: la creencia deja de sumar 1.
+- Desplazar hacia el lado equivocado: `desplazada[:N - u] = bel[u:]` mueve la creencia a la izquierda.
+- Usar `mode="full"` en la convolución: el resultado tiene 22 celdas en vez de 20.
+</Callout>
+
+## Ejercicios
+
+<details>
+<summary>1. Cambia la segunda lectura a «pared». ¿Qué celda gana?</summary>
+
+La celda **12**, con bel ≈ 0.152; la celda 7 baja a ≈ 0.076. La hipótesis que antes era el
+fantasma ahora explica mejor las lecturas.
+
+</details>
+
+<details>
+<summary>2. Cambia P_ACIERTO a 0.9 y repite el ejemplo original.</summary>
+
+Tras la primera lectura, cada puerta queda en ≈ 0.148 (antes 0.115). Al final, la celda 7
+llega a ≈ **0.442** (antes 0.299). Mejor sensor, mismo algoritmo, convergencia más rápida.
+
+</details>
+
+<details>
+<summary>3. ¿Por qué predecir nunca hace la creencia más aguda?</summary>
+
+Porque desplazar no cambia la forma y la convolución solo promedia vecinos. Promediar
+reparte probabilidad; nunca la concentra. Solo una actualización puede hacerlo.
+
+</details>
+
+<Quiz
+  question="Tu creencia final suma 0.28 en vez de 1. ¿Qué falta?"
+  options={['Predecir otra vez', 'Normalizar tras multiplicar por la verosimilitud', 'Usar más celdas', 'Cambiar el núcleo']}
+  answer={1}
+  explanation="Multiplicar por la verosimilitud deja una suma distinta de 1 (aquí, 0.28). Hay que dividir entre esa suma: eso es η."
+/>

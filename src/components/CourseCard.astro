@@ -1,0 +1,44 @@
+---
+import { Image } from 'astro:assets';
+import type { CollectionEntry } from 'astro:content';
+import { url } from '../site.config';
+import { formatMinutes } from '../lib/content';
+
+interface Props {
+  course: CollectionEntry<'cursos'>;
+  lessonCount: number;
+  minutes: number;
+}
+const { course, lessonCount, minutes } = Astro.props;
+const { title, description, level, cover, coverAlt, status } = course.data;
+---
+<article class="card">
+  {cover && <Image src={cover} alt={coverAlt ?? ''} widths={[400, 720]} sizes="(max-width: 760px) 100vw, 540px" class="cover" />}
+  <div class="body">
+    <div class="meta">
+      <span class="chip">{level}</span>
+      <span class="chip">{lessonCount} lecciones · {formatMinutes(minutes)}</span>
+      {status === 'borrador' && <span class="chip draft">Borrador</span>}
+    </div>
+    <h3><a href={url(`/cursos/${course.id}/`)}>{title}</a></h3>
+    <p>{description}</p>
+  </div>
+</article>
+
+<style>
+  .card {
+    position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    overflow: hidden; display: grid; grid-template-rows: auto 1fr;
+  }
+  .card:hover { border-color: var(--accent); }
+  .cover { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: var(--navy); }
+  .body { padding: 1.1rem 1.2rem 1.3rem; display: grid; gap: 0.6rem; align-content: start; }
+  .meta { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .draft { background: var(--gold-soft); color: var(--ink); }
+  h3 { font-size: var(--step-1); }
+  h3 a { color: var(--ink); text-decoration: none; }
+  h3 a::after { content: ''; position: absolute; inset: 0; }
+  h3 a:focus-visible { outline: none; }
+  .card:has(a:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+  p { margin: 0; color: var(--muted); }
+</style>

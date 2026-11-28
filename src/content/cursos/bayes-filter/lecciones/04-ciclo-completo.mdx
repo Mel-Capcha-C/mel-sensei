@@ -1,0 +1,109 @@
+---
+title: "El ciclo completo del filtro de Bayes"
+course: bayes-filter
+order: 4
+duration: 20
+description: "Actualizar, predecir, actualizar: cómo la creencia encuentra al dron."
+objectives:
+  - Escribir el algoritmo recursivo del filtro de Bayes con sus dos pasos.
+  - Explicar la suposición de Markov y por qué permite un filtro recursivo.
+  - Seguir la creencia del corredor a lo largo de un ciclo completo e interpretar las hipótesis «fantasma».
+prerequisites:
+  - "Lecciones 2 y 3"
+slides: bayes-filter/ciclo-completo
+video:
+  src: videos/PredictUpdateCycle.mp4
+  poster: videos/PredictUpdateCycle.jpg
+  title: "Un ciclo completo"
+  caption: "Actualizar (puerta) → predecir (+5) → actualizar (puerta) (37 s)."
+updated: 2026-11-28
+---
+
+## Dos pasos en bucle
+
+Ya conoces las dos piezas. El filtro de Bayes es simplemente repetirlas, una y otra vez.
+Primero **predecir** (lección 3):
+
+$$
+\overline{bel}(x_t) = \sum_{x_{t-1}} p(x_t \mid u_t, x_{t-1}) \, bel(x_{t-1}) \tag{8}
+$$
+
+Después **actualizar** (lección 2):
+
+$$
+bel(x_t) = \eta \; p(z_t \mid x_t) \; \overline{bel}(x_t) \tag{9}
+$$
+
+```python title="filtro_bayes.py"
+def filtro_bayes(bel, u, z):
+    bel_barra = predecir(bel, u)       # el dron se movió
+    return actualizar(bel_barra, z)    # el sensor midió algo
+```
+
+## Por qué basta con la creencia anterior
+
+Cada paso solo usa la creencia anterior, no toda la historia del vuelo. Eso funciona
+gracias a la **suposición de Markov**: el estado actual $x_t$ resume todo lo relevante
+del pasado. Si sé dónde estaba (como distribución), no necesito recordar cómo llegué.
+
+<Callout type="idea">
+Por eso el filtro usa la misma memoria y el mismo cálculo en cada paso, dure el vuelo
+un minuto o una hora. En un dron real, este bucle corre cientos de veces por segundo.
+</Callout>
+
+## Sigamos la creencia
+
+El dron empieza en la celda 2. Ve una puerta, avanza 5 celdas y vuelve a ver una puerta.
+Estas son las creencias en cuatro celdas clave:
+
+| Paso | Celda 2 | Celda 7 | Celda 12 | Celda 15 |
+|---|---|---|---|---|
+| Inicio (uniforme) | 0.050 | 0.050 | 0.050 | 0.050 |
+| Actualizar: puerta | 0.115 | 0.115 | 0.038 | 0.115 |
+| Predecir: +5 | 0.000 | 0.138 | 0.138 | 0.053 |
+| Actualizar: puerta | 0.000 | **0.299** | 0.100 | 0.115 |
+
+Tras el segundo ciclo, la celda 7 (la posición real) tiene casi **6 veces** la creencia
+inicial y es claramente la ganadora.
+
+## Las hipótesis fantasma
+
+Antes de la segunda lectura había **dos** bultos igual de altos: celda 7 y celda 12.
+Uno es la verdad (venir de la puerta 2) y el otro un «fantasma» (venir de la puerta 7).
+
+- El fantasma predice que el dron estará frente a **una pared** (celda 12).
+- La verdad predice que estará frente a **una puerta** (celda 7).
+
+Cuando la cámara ve una puerta, el fantasma pierde. El filtro no tuvo que adivinar:
+mantuvo ambas hipótesis vivas hasta que la evidencia decidió.
+
+## Pruébalo tú
+
+Repite el ejemplo en la demo: **puerta → mover → puerta**. Después reinicia y prueba
+**puerta → mover → pared**. ¿Qué celda gana ahora?
+
+<BayesCorridorDemo />
+
+<details>
+<summary>Respuesta</summary>
+
+Con la secuencia puerta → mover → pared gana la **celda 12** (bel ≈ 0.152) y la celda 7
+baja a ≈ 0.076. Ahora el fantasma es la hipótesis que mejor explica las lecturas.
+
+</details>
+
+<Quiz
+  question="¿Por qué el filtro no descarta la hipótesis de la celda 12 tras la primera predicción?"
+  options={[
+    'Porque es un error del algoritmo',
+    'Porque, con lo visto hasta ese momento, la celda 12 explica las lecturas igual de bien que la 7',
+    'Porque la celda 12 tiene una puerta',
+  ]}
+  answer={1}
+  explanation="Hasta ese momento ambas hipótesis son igual de compatibles con una lectura «puerta» y un movimiento de 5 celdas. Solo la segunda lectura las distingue."
+/>
+
+<Callout type="nota" title="Hacia dónde sigue">
+Este curso usa una creencia en forma de histograma. Otros filtros conocidos usan el
+mismo bucle de predecir y actualizar, pero guardan la creencia de otra manera.
+</Callout>
