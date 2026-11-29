@@ -49,6 +49,7 @@ La URL de una lección es `/cursos/<carpeta-del-curso>/<nombre-sin-número>/`, p
 <Figure src="bayes-filter/imagenes/foto.png" alt="Descripción" caption="Opcional" />
 <BayesCorridorDemo />                                          {/* aplicación interactiva del corredor */}
 <DynamicBayesNet />                                            {/* figura de la red bayesiana dinámica */}
+<BeliefHistogram kind="pred" x="x₂" values={[0.1, 0.046, …]} caption="…" />  {/* histograma fijo de una creencia (pred = dorado, bel = azul) */}
 0.100 <Ayuda>Cómo se calcula: $0.1(0.038) + \dots$</Ayuda>     {/* icono «?» con explicación; en tablas, sin «|» */}
 ```
 

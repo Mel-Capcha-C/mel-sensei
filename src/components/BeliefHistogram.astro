@@ -1,0 +1,72 @@
+---
+// Static histogram of a belief over the 20-cell corridor (rendered at build time, no JavaScript).
+// Usage in MDX:
+//   <BeliefHistogram values={[...20 numbers...]} kind="pred" x="x₂" caption="..." />
+// kind="pred" draws gold bars (prediction bel̄), kind="bel" blue bars (belief bel).
+interface Props {
+  values: number[];
+  kind?: 'pred' | 'bel';
+  x?: string;             // the state in the label, e.g. "x₂"
+  caption?: string;
+  doors?: number[];
+  highlight?: number[];   // cells whose value is printed above the bar
+  ymax?: number;
+}
+const { values, kind = 'bel', x = 'x', caption, doors = [2, 7, 15], highlight, ymax } = Astro.props;
+const N = values.length;
+const LAB_CH = 0.6 * 20; // monospace label: one character is 0.6 em wide at 20 px
+const W = 640, H = 200, top = 38, base = top + H, cw = W / N;
+const max = ymax ?? Math.max(...values) * 1.15;
+const marked = highlight ?? values.map((v, i) => (Math.abs(v - Math.max(...values)) < 1e-9 ? i : -1)).filter((i) => i >= 0);
+const sum = values.reduce((a, b) => a + b, 0);
+const label = `${kind === 'pred' ? 'Predicción' : 'Creencia'} ${kind === 'pred' ? 'bel̄' : 'bel'}(${x})`;
+---
+<figure class="bh">
+  <svg viewBox={`0 0 ${W + 16} ${base + 44}`} role="img" aria-label={`${label}: histograma sobre las ${N} celdas del corredor. ${caption ?? ''}`}>
+    <g transform="translate(8 0)">
+      {values.map((v, i) => {
+        const h = Math.max((v / max) * H, 1.5);
+        return (
+          <rect x={i * cw + cw * 0.12} y={base - h} width={cw * 0.76} height={h} rx="2" class={`bar ${kind}`}>
+            <title>{`Celda ${i}: ${v.toFixed(3)}`}</title>
+          </rect>
+        );
+      })}
+      {marked.map((i) => (
+        <text
+          x={i === 0 ? i * cw + cw * 0.12 : i === N - 1 ? (i + 1) * cw - cw * 0.12 : i * cw + cw / 2}
+          y={base - (values[i] / max) * H - 6}
+          text-anchor={i === 0 ? 'start' : i === N - 1 ? 'end' : 'middle'}
+          class="val">{values[i].toFixed(3)}</text>
+      ))}
+      <line x1="0" x2={W} y1={base} y2={base} class="axis" />
+      {doors.map((d) => <rect x={d * cw + cw * 0.15} y={base + 5} width={cw * 0.7} height="9" rx="2" class="door" />)}
+      {values.map((_, i) => <text x={i * cw + cw / 2} y={base + 32} class="xtick">{i}</text>)}
+      <text x="0" y="20" class="lab">{kind === 'pred' ? 'Predicción bel' : 'Creencia bel'}({x})</text>
+      {kind === 'pred' && <line x1={11.1 * LAB_CH} x2={14 * LAB_CH} y1="2" y2="2" class="over" />}
+      <text x={W} y="20" class="sum">{`suma = ${sum.toFixed(3)}`}</text>
+    </g>
+  </svg>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+  .bh { margin: 1.4rem 0; }
+  svg { width: 100%; height: auto; display: block; }
+  .bar.bel { fill: var(--accent); }
+  .bar.pred { fill: var(--gold); opacity: 0.85; }
+  .door { fill: var(--gold); opacity: 0.55; }
+  .axis { stroke: var(--muted); stroke-width: 1.2; }
+  .xtick { fill: var(--muted); font-size: 12px; font-family: var(--font-mono); text-anchor: middle; }
+  .val { fill: var(--ink); font-size: 13px; font-family: var(--font-mono); font-weight: 600; }
+  .lab { fill: var(--ink); font-size: 20px; font-family: var(--font-mono); font-weight: 600; }
+  .over { stroke: var(--ink); stroke-width: 1.8; }
+  /* Phones: the SVG is scaled down ~0.5×, so enlarge its text to stay readable */
+  @media (max-width: 560px) {
+    .xtick { font-size: 19px; }
+    .val { font-size: 19px; }
+    .sum { font-size: 18px; }
+  }
+  .sum { fill: var(--muted); font-size: 14px; font-family: var(--font-mono); text-anchor: end; }
+  figcaption { font-size: var(--step--1); color: var(--muted); margin-top: 0.3rem; }
+</style>

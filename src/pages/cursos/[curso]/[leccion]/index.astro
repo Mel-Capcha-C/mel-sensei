@@ -11,6 +11,7 @@ import DynamicBayesNet from '../../../../components/DynamicBayesNet.astro';
 import Ayuda from '../../../../components/Ayuda.astro';
 import NormalDemo from '../../../../components/NormalDemo.astro';
 import EllipseLab from '../../../../components/EllipseLab.astro';
+import BeliefHistogram from '../../../../components/BeliefHistogram.astro';
 import { url } from '../../../../site.config';
 import { getCourses, getLessons, lessonSlug, formatMinutes, formatDate } from '../../../../lib/content';
 
@@ -77,7 +78,7 @@ const materials = d.materials.map((m) => ({ ...m, href: url(`${base}materiales/$
       )}
 
       <div class="prose">
-        <Content components={{ Callout, Quiz, Figure, BayesCorridorDemo, DynamicBayesNet, Ayuda, NormalDemo, EllipseLab }} />
+        <Content components={{ Callout, Quiz, Figure, BayesCorridorDemo, DynamicBayesNet, Ayuda, NormalDemo, EllipseLab, BeliefHistogram }} />
       </div>
 
       {slides && (

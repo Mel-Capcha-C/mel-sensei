@@ -186,6 +186,13 @@ puerta 15, dando la vuelta) también quedan en **0.100**. Sus vecinas quedan en
 y el resto en 0.038 <Ayuda>Por ejemplo, a la celda 4 se llega desde la 0, la 19 y la 18, dando la vuelta. Las tres son paredes: $0.1(0.038) + 0.8(0.038) + 0.1(0.038) = 0.038$.</Ayuda>.
 La predicción sigue sumando 1, pero ahora hay **tres** picos.
 
+<BeliefHistogram
+  kind="pred"
+  x="x₂"
+  values={[0.1, 0.046154, 0.038462, 0.038462, 0.038462, 0.038462, 0.046154, 0.1, 0.046154, 0.038462, 0.038462, 0.046154, 0.1, 0.046154, 0.038462, 0.038462, 0.038462, 0.038462, 0.038462, 0.046154]}
+  caption="Predicción después de avanzar 5 celdas. Los tres picos (celdas 0, 7 y 12) son las tres puertas de bel(x₁) desplazadas 5 celdas; la del 15 da la vuelta y cae en la 0. El ruido del movimiento reparte un poco de probabilidad a las celdas vecinas. Los rectángulos bajo el eje marcan las puertas."
+/>
+
 Pulsa el icono <Ayuda label="Ejemplo de ayuda">Así: cada icono explica de dónde sale el número que tiene al lado.</Ayuda> junto a cada valor de la tabla para ver cómo se obtuvo.
 
 **Corrección.** Solo la celda 7 tiene una puerta y además un pico en la predicción:
