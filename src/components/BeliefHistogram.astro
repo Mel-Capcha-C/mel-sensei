@@ -1,5 +1,6 @@
 ---
-// Static histogram of a belief over the 20-cell corridor (rendered at build time, no JavaScript).
+// Histogram of a belief over the 20-cell corridor, drawn at build time. Hovering, tapping or focusing
+// (Tab) a cell shows its value in a tooltip; without JavaScript the chart still renders.
 // Usage in MDX:
 //   <BeliefHistogram values={[...20 numbers...]} kind="pred" x="x₂" caption="..." />
 // kind="pred" draws gold bars (prediction bel̄), kind="bel" blue bars (belief bel).
@@ -27,9 +28,10 @@ const label = `${kind === 'pred' ? 'Predicción' : 'Creencia'} ${kind === 'pred'
       {values.map((v, i) => {
         const h = Math.max((v / max) * H, 1.5);
         return (
-          <rect x={i * cw + cw * 0.12} y={base - h} width={cw * 0.76} height={h} rx="2" class={`bar ${kind}`}>
-            <title>{`Celda ${i}: ${v.toFixed(3)}`}</title>
-          </rect>
+          <g class="cell" tabindex="0" role="img" aria-label={`Celda ${i}: ${v.toFixed(3)}`} data-i={i} data-v={v.toFixed(3)}>
+            <rect x={i * cw} y={top} width={cw} height={H} class="hit" />
+            <rect x={i * cw + cw * 0.12} y={base - h} width={cw * 0.76} height={h} rx="2" class={`bar ${kind}`} />
+          </g>
         );
       })}
       {marked.map((i) => (
@@ -47,26 +49,63 @@ const label = `${kind === 'pred' ? 'Predicción' : 'Creencia'} ${kind === 'pred'
       <text x={W} y="20" class="sum">{`suma = ${sum.toFixed(3)}`}</text>
     </g>
   </svg>
+  <div class="tip" role="status" aria-live="polite" hidden></div>
   {caption && <figcaption>{caption}</figcaption>}
 </figure>
 
+<script>
+  // Tooltip with the exact value of the cell under the pointer (or focused with Tab, or tapped).
+  document.querySelectorAll<HTMLElement>('figure.bh').forEach((fig) => {
+    const tip = fig.querySelector<HTMLElement>('.tip')!;
+    let active: SVGGElement | null = null;
+    const show = (g: SVGGElement) => {
+      active?.classList.remove('on');
+      active = g; g.classList.add('on');
+      tip.innerHTML = `Celda <b>${g.dataset.i}</b>: <b>${g.dataset.v}</b>`;
+      tip.hidden = false;
+      const bar = g.querySelector('.bar')!.getBoundingClientRect(), f = fig.getBoundingClientRect();
+      const x = Math.min(Math.max(bar.left + bar.width / 2 - f.left, tip.offsetWidth / 2), f.width - tip.offsetWidth / 2);
+      tip.style.left = `${x}px`;
+      tip.style.top = `${bar.top - f.top - 8}px`;
+    };
+    const hide = () => { active?.classList.remove('on'); active = null; tip.hidden = true; };
+    fig.querySelectorAll<SVGGElement>('.cell').forEach((g) => {
+      g.addEventListener('pointerenter', () => show(g));
+      g.addEventListener('pointerdown', () => show(g));
+      g.addEventListener('focus', () => show(g));
+      g.addEventListener('blur', hide);
+    });
+    fig.querySelector('svg')!.addEventListener('pointerleave', (e) => { if ((e as PointerEvent).pointerType === 'mouse') hide(); });
+  });
+</script>
+
 <style>
-  .bh { margin: 1.4rem 0; }
+  .bh { margin: 1.4rem 0; position: relative; }
   svg { width: 100%; height: auto; display: block; }
   .bar.bel { fill: var(--accent); }
   .bar.pred { fill: var(--gold); opacity: 0.85; }
+  .hit { fill: transparent; }
+  .cell { cursor: pointer; outline: none; }
+  .cell.on .bar { stroke: var(--ink); stroke-width: 2; opacity: 1; }
+  .cell.on .hit { fill: var(--surface-2); }
+  .tip {
+    position: absolute; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap;
+    background: var(--ink); color: var(--bg); padding: 0.25rem 0.55rem; border-radius: 6px;
+    font-family: var(--font-mono); font-size: var(--step--1); box-shadow: 0 4px 14px rgb(0 0 0 / 0.2);
+  }
+  .tip::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: var(--ink); }
   .door { fill: var(--gold); opacity: 0.55; }
   .axis { stroke: var(--muted); stroke-width: 1.2; }
   .xtick { fill: var(--muted); font-size: 12px; font-family: var(--font-mono); text-anchor: middle; }
-  .val { fill: var(--ink); font-size: 13px; font-family: var(--font-mono); font-weight: 600; }
+  .val { fill: var(--ink); font-size: 13px; font-family: var(--font-mono); font-weight: 600; pointer-events: none; }
   .lab { fill: var(--ink); font-size: 20px; font-family: var(--font-mono); font-weight: 600; }
   .over { stroke: var(--ink); stroke-width: 1.8; }
+  .sum { fill: var(--muted); font-size: 14px; font-family: var(--font-mono); text-anchor: end; }
   /* Phones: the SVG is scaled down ~0.5×, so enlarge its text to stay readable */
   @media (max-width: 560px) {
     .xtick { font-size: 19px; }
     .val { font-size: 19px; }
     .sum { font-size: 18px; }
   }
-  .sum { fill: var(--muted); font-size: 14px; font-family: var(--font-mono); text-anchor: end; }
   figcaption { font-size: var(--step--1); color: var(--muted); margin-top: 0.3rem; }
 </style>

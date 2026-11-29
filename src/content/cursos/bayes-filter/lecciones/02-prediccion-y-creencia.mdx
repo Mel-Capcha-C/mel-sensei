@@ -186,6 +186,8 @@ puerta 15, dando la vuelta) también quedan en **0.100**. Sus vecinas quedan en
 y el resto en 0.038 <Ayuda>Por ejemplo, a la celda 4 se llega desde la 0, la 19 y la 18, dando la vuelta. Las tres son paredes: $0.1(0.038) + 0.8(0.038) + 0.1(0.038) = 0.038$.</Ayuda>.
 La predicción sigue sumando 1, pero ahora hay **tres** picos.
 
+Pasa el cursor sobre una barra (o tócala en el celular) para ver su valor exacto.
+
 <BeliefHistogram
   kind="pred"
   x="x₂"
@@ -207,6 +209,15 @@ Pulsa el icono <Ayuda label="Ejemplo de ayuda">Así: cada icono explica de dónd
 La suma de todos los productos es $0.271$, así que $\eta = 1/0.271 \approx 3.69$.
 Tras dos iteraciones, la celda 7 (la posición real) tiene **4.4 veces** la creencia
 inicial y es claramente la más probable.
+
+<BeliefHistogram
+  kind="bel"
+  x="x₂"
+  values={[0.073864, 0.034091, 0.085227, 0.028409, 0.028409, 0.028409, 0.034091, 0.221591, 0.034091, 0.028409, 0.028409, 0.034091, 0.073864, 0.034091, 0.028409, 0.085227, 0.028409, 0.028409, 0.028409, 0.034091]}
+  highlight={[0, 2, 7, 12, 15]}
+  ymax={0.25}
+  caption="Creencia después de corregir con la medición «puerta». Compárala con la predicción de arriba: de los tres picos solo crece el de la celda 7, que es el único frente a una puerta. Los picos de las celdas 0 y 12 bajan a 0.074, y las celdas 2 y 15 suben un poco (0.085) porque también tienen puerta."
+/>
 
 En código:
 
