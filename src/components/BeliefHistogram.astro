@@ -39,7 +39,7 @@ const label = `${kind === 'pred' ? 'Predicción' : 'Creencia'} ${kind === 'pred'
           x={i === 0 ? i * cw + cw * 0.12 : i === N - 1 ? (i + 1) * cw - cw * 0.12 : i * cw + cw / 2}
           y={base - (values[i] / max) * H - 6}
           text-anchor={i === 0 ? 'start' : i === N - 1 ? 'end' : 'middle'}
-          class="val">{values[i].toFixed(3)}</text>
+          class="val" data-i={i}>{values[i].toFixed(3)}</text>
       ))}
       <line x1="0" x2={W} y1={base} y2={base} class="axis" />
       {doors.map((d) => <rect x={d * cw + cw * 0.15} y={base + 5} width={cw * 0.7} height="9" rx="2" class="door" />)}
@@ -64,9 +64,15 @@ const label = `${kind === 'pred' ? 'Predicción' : 'Creencia'} ${kind === 'pred'
       tip.innerHTML = `Celda <b>${g.dataset.i}</b>: <b>${g.dataset.v}</b>`;
       tip.hidden = false;
       const bar = g.querySelector('.bar')!.getBoundingClientRect(), f = fig.getBoundingClientRect();
-      const x = Math.min(Math.max(bar.left + bar.width / 2 - f.left, tip.offsetWidth / 2), f.width - tip.offsetWidth / 2);
-      tip.style.left = `${x}px`;
-      tip.style.top = `${bar.top - f.top - 8}px`;
+      // Keep the box inside the figure, but point the arrow at the bar itself
+      const center = bar.left + bar.width / 2 - f.left, w = tip.offsetWidth;
+      const left = Math.min(Math.max(center - w / 2, 0), f.width - w);
+      tip.style.left = `${left}px`;
+      tip.style.setProperty('--arrow', `${Math.min(Math.max(center - left, 10), w - 10)}px`);
+      // Sit above the printed value of this cell, if it has one
+      const val = fig.querySelector(`.val[data-i="${g.dataset.i}"]`);
+      const topEdge = val ? Math.min(bar.top, val.getBoundingClientRect().top) : bar.top;
+      tip.style.top = `${topEdge - f.top - 8}px`;
     };
     const hide = () => { active?.classList.remove('on'); active = null; tip.hidden = true; };
     fig.querySelectorAll<SVGGElement>('.cell').forEach((g) => {
@@ -89,11 +95,11 @@ const label = `${kind === 'pred' ? 'Predicción' : 'Creencia'} ${kind === 'pred'
   .cell.on .bar { stroke: var(--ink); stroke-width: 2; opacity: 1; }
   .cell.on .hit { fill: var(--surface-2); }
   .tip {
-    position: absolute; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap;
+    position: absolute; transform: translateY(-100%); pointer-events: none; white-space: nowrap;
     background: var(--ink); color: var(--bg); padding: 0.25rem 0.55rem; border-radius: 6px;
     font-family: var(--font-mono); font-size: var(--step--1); box-shadow: 0 4px 14px rgb(0 0 0 / 0.2);
   }
-  .tip::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: var(--ink); }
+  .tip::after { content: ''; position: absolute; left: var(--arrow, 50%); bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: var(--ink); }
   .door { fill: var(--gold); opacity: 0.55; }
   .axis { stroke: var(--muted); stroke-width: 1.2; }
   .xtick { fill: var(--muted); font-size: 12px; font-family: var(--font-mono); text-anchor: middle; }

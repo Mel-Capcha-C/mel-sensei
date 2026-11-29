@@ -137,6 +137,15 @@ $$
 Lo mismo pasa en todas las celdas: $\overline{bel}(x_1) = bel(x_0) = 0.05$. Si no nos
 movemos y estamos seguros de ello, la predicción es igual a la creencia anterior.
 
+<BeliefHistogram
+  kind="pred"
+  x="x₁"
+  values={[0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05]}
+  highlight={[0]}
+  ymax={0.25}
+  caption="Predicción en k = 1: con «quieto» no cambia nada y la creencia sigue uniforme, 0.05 en cada celda. Pasa el cursor sobre una barra (o tócala en el celular) para ver su valor exacto."
+/>
+
 **Corrección.** Multiplicamos cada barra por $p(z_1 = \text{puerta} \mid x_1)$:
 
 | Celdas | $p(z_1 \mid x_1) \times \overline{bel}(x_1)$ |
@@ -156,6 +165,15 @@ $$
 
 Comprobación: $3(0.115) + 17(0.038) \approx 1$. Las tres puertas quedan **3 veces** más
 probables que una pared, y ese 3 es exactamente $0.6 / 0.2$.
+
+<BeliefHistogram
+  kind="bel"
+  x="x₁"
+  values={[0.038462, 0.038462, 0.115385, 0.038462, 0.038462, 0.038462, 0.038462, 0.115385, 0.038462, 0.038462, 0.038462, 0.038462, 0.038462, 0.038462, 0.038462, 0.115385, 0.038462, 0.038462, 0.038462, 0.038462]}
+  highlight={[2, 7, 15]}
+  ymax={0.25}
+  caption="Creencia en k = 1, después de ver una puerta: tres picos iguales de 0.115 en las celdas con puerta y 0.038 en las paredes."
+/>
 
 <Callout type="idea" title="¿Por qué multiplicar?">
 Queremos que dos cosas sean ciertas a la vez: «ya creía que podía estar aquí» **y**
@@ -186,11 +204,10 @@ puerta 15, dando la vuelta) también quedan en **0.100**. Sus vecinas quedan en
 y el resto en 0.038 <Ayuda>Por ejemplo, a la celda 4 se llega desde la 0, la 19 y la 18, dando la vuelta. Las tres son paredes: $0.1(0.038) + 0.8(0.038) + 0.1(0.038) = 0.038$.</Ayuda>.
 La predicción sigue sumando 1, pero ahora hay **tres** picos.
 
-Pasa el cursor sobre una barra (o tócala en el celular) para ver su valor exacto.
-
 <BeliefHistogram
   kind="pred"
   x="x₂"
+  ymax={0.25}
   values={[0.1, 0.046154, 0.038462, 0.038462, 0.038462, 0.038462, 0.046154, 0.1, 0.046154, 0.038462, 0.038462, 0.046154, 0.1, 0.046154, 0.038462, 0.038462, 0.038462, 0.038462, 0.038462, 0.046154]}
   caption="Predicción después de avanzar 5 celdas. Los tres picos (celdas 0, 7 y 12) son las tres puertas de bel(x₁) desplazadas 5 celdas; la del 15 da la vuelta y cae en la 0. El ruido del movimiento reparte un poco de probabilidad a las celdas vecinas. Los rectángulos bajo el eje marcan las puertas."
 />
