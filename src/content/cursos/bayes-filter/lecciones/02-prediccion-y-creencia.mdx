@@ -279,21 +279,59 @@ print(bel[7].round(3))                        # 0.222
   explanation="Las dos usan todos los controles hasta uₖ. Solo bel(xₖ) incorpora además la medición zₖ."
 />
 
-<Quiz
-  question="Si el sensor fuera p(puerta | puerta) = 0.9 y p(puerta | pared) = 0.1, ¿cuántas veces más probable quedaría una puerta que una pared tras la corrección de k = 1?"
-  options={['3 veces', '9 veces', '0.8 veces', 'Igual de probables']}
-  answer={1}
-  explanation="La razón es 0.9 / 0.1 = 9. Cada corrección multiplica las probabilidades relativas por la razón de las probabilidades de medición."
-/>
+### Ejercicio: un corredor de 10 celdas con una sola puerta
+
+Un corredor de 10 celdas (0 a 9) tiene una sola puerta, en la celda 4. El sensor dice
+«puerta» con probabilidad 0.8 si hay puerta y 0.1 si hay pared. El dron parte de una
+creencia uniforme, se queda **quieto** y la cámara dice **«puerta»**.
+
+¿Cuánto vale $bel(x_1 = 4)$? ¿Y la creencia en una celda con pared?
 
 <details>
-<summary>Ejercicio: un corredor de 10 celdas con una sola puerta</summary>
+<summary>Mostrar solución</summary>
 
-Un corredor de 10 celdas tiene una puerta en la celda 4. El sensor dice «puerta» con
-probabilidad 0.8 si hay puerta y 0.1 si no. Partiendo de una creencia uniforme y sin
-moverse, ¿cuánto vale $bel(x_1 = 4)$ tras una lectura «puerta»?
+**1. Creencia inicial.** Uniforme sobre 10 celdas: $bel(x_0) = 1/10 = 0.1$ en cada una.
 
-**Solución.** Sin normalizar: $0.8 \times 0.1 = 0.08$ en la celda 4 y $9 \times (0.1 \times 0.1) = 0.09$
-en el resto. Entonces $bel(x_1 = 4) = 0.08 / 0.17 \approx 0.47$.
+**2. Predicción.** Con «quieto», nada cambia: $\overline{bel}(x_1) = bel(x_0) = 0.1$.
+
+<BeliefHistogram
+  kind="pred"
+  x="x₁"
+  values={[0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]}
+  doors={[4]}
+  highlight={[0]}
+  ymax={0.55}
+  caption="Predicción: uniforme, 0.1 en cada una de las 10 celdas. La puerta está en la celda 4."
+/>
+
+**3. Multiplicar** por $p(z_1 = \text{puerta} \mid x_1)$:
+
+| Celdas | $p(z_1 \mid x_1) \times \overline{bel}(x_1)$ |
+|---|---|
+| 4 (puerta) | $0.8 \times 0.1 = 0.08$ |
+| las otras 9 (pared) | $0.1 \times 0.1 = 0.01$ cada una |
+
+**4. Normalizar.** La suma es $0.08 + 9(0.01) = 0.17$, así que $\eta = 1/0.17 \approx 5.88$:
+
+$$
+\begin{aligned}
+bel(x_1 = 4) &= \frac{0.08}{0.17} \approx 0.47 \\[4pt]
+bel(x_1 = \text{pared}) &= \frac{0.01}{0.17} \approx 0.059
+\end{aligned}
+$$
+
+<BeliefHistogram
+  kind="bel"
+  x="x₁"
+  values={[0.058824, 0.058824, 0.058824, 0.058824, 0.470588, 0.058824, 0.058824, 0.058824, 0.058824, 0.058824]}
+  doors={[4]}
+  highlight={[0, 4]}
+  ymax={0.55}
+  caption="Creencia después de ver la puerta: la celda 4 sube a 0.47 y cada pared baja a 0.059. La puerta queda 8 veces más probable que una pared (0.8 / 0.1 = 8), y la suma sigue siendo 1."
+/>
+
+Con una sola medición, la celda 4 ya concentra casi la mitad de la probabilidad. En el
+corredor del curso había **tres** puertas, por eso cada una solo llegaba a 0.115: una
+lectura «puerta» no puede distinguir entre ellas.
 
 </details>
