@@ -3,6 +3,9 @@
 Sitio docente estático hecho con [Astro](https://astro.build) 5. Cada curso es una carpeta;
 cada lección es un archivo `.mdx` con su presentación en `.md`.
 
+> **Trabajo con Claude Code:** las instrucciones para el asistente están en `CLAUDE.md`; el temario y
+> el estado de cada curso, en `docs/plan-<curso>.md`; las skills del proyecto, en `.claude/skills/`.
+
 ## Comandos
 
 ```bash
@@ -10,7 +13,11 @@ npm install          # solo la primera vez
 npm run dev          # servidor de desarrollo en http://localhost:4321 (muestra borradores)
 npm run build        # genera el sitio en dist/
 npm run preview      # sirve dist/ para revisarlo
+npm run check        # revisa todas las páginas en un navegador (escritorio y celular)
+npm run shot -- /cursos/bayes-filter/creencia/   # capturas en .capturas/
 ```
+
+La primera vez en un PC nuevo: `npx playwright install chromium` (para `check` y `shot`).
 
 ## Estructura
 
@@ -25,6 +32,9 @@ public/cursos/bayes-filter/
     ├── videos/                     # MP4 y su imagen de portada (.jpg)
     └── materiales/                 # descargables (código, ejercicios, PDF…)
 src/site.config.ts                  # nombre del sitio, bio, enlaces, cursos «próximamente»
+docs/plan-<curso>.md                # temario, decisiones y estado de cada curso
+fuentes/                            # PDF y transcripciones de clase (solo local, no se publica)
+scripts/                            # revisión automática y capturas (Playwright)
 ```
 
 La URL de una lección es `/cursos/<carpeta-del-curso>/<nombre-sin-número>/`, por ejemplo

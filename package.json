@@ -7,7 +7,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "check": "astro check"
+    "check": "sh scripts/run-browser.sh scripts/check-site.mjs",
+    "shot": "sh scripts/run-browser.sh scripts/screenshot.mjs"
   },
   "dependencies": {
     "@astrojs/mdx": "^4.3.14",
@@ -26,5 +27,8 @@
     "remark-rehype": "^11.1.2",
     "reveal.js": "^5.2.1",
     "unified": "^11.0.5"
+  },
+  "devDependencies": {
+    "playwright": "1.49.1"
   }
 }

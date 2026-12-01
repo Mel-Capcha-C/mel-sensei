@@ -4,3 +4,11 @@ dist/
 .DS_Store
 __pycache__/
 *.pyc
+
+# Capturas de los scripts de revisión
+.capturas/
+# Material fuente (PDF de clases, transcripciones): solo local, no se publica
+fuentes/*
+!fuentes/README.md
+# Salida de Manim
+.manim/
