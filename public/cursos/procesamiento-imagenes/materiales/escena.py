@@ -39,11 +39,10 @@ def leer_cuadro(cap, k):
     return f
 
 
-def fondo_mediana(cap, total, n):
-    """Mediana temporal de n cuadros repartidos en todo el video (como estimar_fondo del contador)."""
+def muestras_fondo(cap, total, n):
+    """Los n cuadros en gris, repartidos en todo el video, con los que se estima el fondo."""
     idx = np.linspace(0, total - 1, n).astype(int)
-    grises = [cv2.cvtColor(leer_cuadro(cap, int(k)), cv2.COLOR_BGR2GRAY) for k in idx]
-    return np.median(np.stack(grises), axis=0)
+    return idx, np.stack([cv2.cvtColor(leer_cuadro(cap, int(k)), cv2.COLOR_BGR2GRAY) for k in idx])
 
 
 def tramo_mas_largo(bueno):
@@ -150,7 +149,8 @@ def leccion1(cap, total, figuras):
           f"fx = 1280/{w5} = {1280 / w5:.3f}   fy = 720/{h5} = {720 / h5:.3f}")
 
     titulo("Lección 1: fondo y ROI automática")
-    fondo = fondo_mediana(cap, total, FONDO_CUADROS)
+    idx, muestras = muestras_fondo(cap, total, FONDO_CUADROS)
+    fondo = np.median(muestras, axis=0)        # mediana temporal (lección 2)
     col = fondo[100:600].mean(axis=0)
     fil = fondo[:, 200:1100].mean(axis=1)
     print("media por columna (filas 100-599), x = 0, 10, …, 90:", np.round(col[:100:10]).astype(int).tolist())
@@ -162,6 +162,95 @@ def leccion1(cap, total, figuras):
 
     if figuras:
         figuras_leccion1(figuras, bgr, gris, roi, h_total, h_roi, pez, borde, fondo, col, fil, a)
+    return dict(bgr=bgr, gris=gris, roi=roi, pez=pez, idx=idx, muestras=muestras, fondo=fondo)
+
+
+# --- Lección 2: campo plano ---------------------------------------------------
+NIVEL = 200.0                     # gris al que se lleva el fondo (canal_fcdatazju)
+UMBRAL = 146                      # umbral del pez (pez_lubina): se usa aquí solo como adelanto
+
+
+def recorte(img):
+    H, W = img.shape[:2]
+    return img[ROI_Y0:H - ROI_INF, ROI_X0:W - ROI_DER]
+
+
+def campo_plano(roi, fondo_roi, nivel=NIVEL):
+    """Corrección de campo plano del contador: trunc(min(roi · nivel / max(fondo, 1), 255))."""
+    ganancia = nivel / np.maximum(fondo_roi, 1.0)
+    return np.minimum(roi * ganancia, 255).astype(np.uint8), ganancia   # astype trunca
+
+
+def leccion2(d, figuras):
+    roi, pez = d["roi"], d["pez"]
+    muestras = np.stack([recorte(m) for m in d["muestras"]]).astype(np.float32)
+    F = np.median(muestras, axis=0)                     # fondo de la ROI
+    h, w = F.shape
+    xp, yp = pez[0] - ROI_X0, pez[1] - ROI_Y0
+
+    titulo("Lección 2: el fondo no es parejo")
+    print(f"cuadros usados: {len(d['idx'])}, de {d['idx'][0]} a {d['idx'][-1]} "
+          f"(cada {d['idx'][1] - d['idx'][0]}-{d['idx'][2] - d['idx'][1]} cuadros)")
+    esquinas = {"sup. izq.": (0, 0), "sup. der.": (w - 1, 0), "inf. izq.": (0, h - 1), "inf. der.": (w - 1, h - 1)}
+    print(f"fondo F en el centro de la ROI ({w // 2}, {h // 2}) = {F[h // 2, w // 2]:.0f}")
+    for n, (x, y) in esquinas.items():
+        print(f"  esquina {n} ({x}, {y}): F = {F[y, x]:.0f}")
+    print(f"F mínimo = {F.min():.0f}  máximo = {F.max():.0f}  percentil 1 = {np.percentile(F, 1):.0f}")
+    print(f"píxeles del fondo VACÍO más oscuros que {UMBRAL}: {(F < UMBRAL).sum():,} ({(F < UMBRAL).mean():.2%})")
+
+    titulo("Lección 2: mediana frente a media")
+    pez_en = muestras < F - 60                            # muestras claramente más oscuras que el fondo
+    n_pez = pez_en.sum(axis=0)
+    print("muestras con pez por píxel (0, 1, 2, …):", np.bincount(n_pez.ravel()).tolist())
+    ys, xs = np.unravel_index(np.argmax(n_pez), n_pez.shape)
+    serie = muestras[:, ys, xs]
+    print(f"píxel con más muestras de pez: ROI ({xs}, {ys}) = cuadro ({xs + ROI_X0}, {ys + ROI_Y0})")
+    print(f"  60 muestras: {serie.astype(int).tolist()}")
+    print(f"  con pez: {sorted(serie[pez_en[:, ys, xs]].astype(int).tolist())}")
+    print(f"  mediana = {np.median(serie):.1f}   media = {serie.mean():.2f}   "
+          f"media sin las de pez = {serie[~pez_en[:, ys, xs]].mean():.2f}")
+    media = muestras.mean(axis=0)
+    print(f"en toda la ROI: media − mediana entre {np.min(media - F):.2f} y {np.max(media - F):.2f}")
+    toy = np.array([226, 224, 90, 227, 225, 88, 226, 95, 225])
+    toy2 = np.array([226, 92, 90, 227, 87, 88, 226, 95, 225])
+    for t in (toy, toy2):
+        print(f"ejercicio: {t.tolist()}  ordenados {sorted(t.tolist())}  mediana = {np.median(t):.0f}  "
+              f"media = {t.mean():.2f}")
+
+    titulo("Lección 2: ganancia y corrección")
+    plano, G = campo_plano(roi, F)
+    for nombre, (x, y) in [("centro", (w // 2, h // 2))] + list(esquinas.items()) + [("pez", (xp, yp))]:
+        print(f"{nombre:9} ROI ({x:4}, {y:3}): f = {roi[y, x]:3}  F = {F[y, x]:5.1f}  "
+              f"ganancia = 200/{F[y, x]:.1f} = {G[y, x]:.4f}  f·g = {roi[y, x] * G[y, x]:7.2f} → {plano[y, x]}")
+    t = roi[yp, xp] / F[yp, xp]
+    print(f"transmitancia del pez en ({xp}, {yp}): {roi[yp, xp]}/{F[yp, xp]:.0f} = {t:.3f}  → ×200 = {200 * t:.2f}")
+    for Fx in (226, 100):
+        print(f"  mismo pez (t = {t:.3f}) sobre fondo {Fx}: se ve {t * Fx:.1f}; restar da "
+              f"{Fx - t * Fx:.1f} de diferencia; dividir y ×200 da {200 * t:.1f}")
+    print(f"ganancia mínima = {G.min():.4f}  máxima = {G.max():.4f}")
+    sat = roi * G > 255
+    print(f"píxeles que pasarían de 255 (se recortan a 255): {sat.sum():,}; plano == 255: {(plano == 255).sum():,}")
+    print(f"truncar o redondear: 87 · {G[yp, xp]:.4f} = {87 * G[yp, xp]:.2f} → trunc {int(87 * G[yp, xp])}, "
+          f"redondeo {round(87 * G[yp, xp])}")
+
+    print(f"ejercicio: f = 100 sobre F = 70: 100 · 200/70 = {100 * 200 / 70:.2f} → {min(int(100 * 200 / 70), 255)}")
+    print(f"umbral relativo: {UMBRAL}/{NIVEL:.0f} = {UMBRAL / NIVEL:.2f}; t = 0.70 → {NIVEL * .7:.0f}, "
+          f"t = 0.80 → {NIVEL * .8:.0f}")
+
+    titulo("Lección 2: antes y después")
+    for nombre, img in (("sin corregir", roi), ("campo plano", plano)):
+        hh = np.bincount(img.ravel(), minlength=256)
+        print(f"{nombre:13}: moda = {int(np.argmax(hh))}  mediana = {np.median(img):.0f}  "
+              f"< {UMBRAL}: {(img < UMBRAL).sum():,} ({(img < UMBRAL).mean():.2%})")
+    fondo_px = ~(roi < F - 40) & (F < UMBRAL)
+    print(f"píxeles de fondo oscuro (F < {UMBRAL}) sin pez: {fondo_px.sum():,}; < {UMBRAL} antes: "
+          f"{(roi[fondo_px] < UMBRAL).sum():,}  después: {(plano[fondo_px] < UMBRAL).sum():,}")
+    print(f"desviación del fondo en la ROI (píxeles sin pez): antes {roi[~(roi < F - 40)].std():.1f}  "
+          f"después {plano[~(roi < F - 40)].std():.1f}")
+
+    if figuras:
+        figuras_leccion2(figuras, roi, F, G, plano, serie, pez_en[:, ys, xs], d["idx"], (xs, ys))
+    return dict(F=F, plano=plano)
 
 
 # --- Figuras -----------------------------------------------------------------
@@ -283,6 +372,91 @@ def figuras_leccion1(carpeta, bgr, gris, roi, h_total, h_roi, pez, borde, fondo,
     print(f"\nFiguras guardadas en {carpeta}")
 
 
+def figuras_leccion2(carpeta, roi, F, G, plano, serie, es_pez, idx, xy):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    estilo(plt)
+    carpeta = Path(carpeta)
+
+    # 1) Serie temporal de un píxel: mediana y media
+    fig, ax = plt.subplots(figsize=(9, 3.9))
+    ax.plot(idx, serie, color=SUAVE, lw=1, zorder=1)
+    ax.scatter(idx[~es_pez], serie[~es_pez], s=22, color=ACENTO, zorder=2, label="fondo")
+    ax.scatter(idx[es_pez], serie[es_pez], s=48, color="#b83a25", marker="D", zorder=3, label="pasa un pez")
+    med, med_ = np.median(serie), serie.mean()
+    ax.axhline(med, color=ORO, lw=2, ls="--")
+    ax.axhline(med_, color=TINTA, lw=1.5, ls=":")
+    ax.text(idx[-1] + 6, med + 2, f"mediana {med:.0f}", color=ORO, fontsize=10, weight="bold", va="bottom")
+    ax.text(idx[-1] + 6, med_ - 2, f"media {med_:.1f}", color=TINTA, fontsize=10, va="top")
+    ax.set_xlim(-5, idx[-1] + 95)
+    ax.set_ylim(0, 255)
+    ax.set_xlabel("número de cuadro")
+    ax.set_ylabel("gris del píxel")
+    ax.grid(color=LINEA, lw=.6)
+    ax.legend(frameon=False, loc="lower left", ncol=2)
+    fig.tight_layout()
+    fig.savefig(carpeta / "serie-pixel.png")
+    plt.close(fig)
+
+    # 2) Fondo estimado y ganancia
+    fig, axs = plt.subplots(1, 2, figsize=(10, 3.4))
+    im = axs[0].imshow(F, cmap="gray", vmin=0, vmax=255)
+    fig.colorbar(im, ax=axs[0], fraction=.03, pad=.02)
+    axs[0].set_title("fondo F (mediana de 60 cuadros)", fontsize=11, color=TINTA)
+    im = axs[1].imshow(G, cmap="Blues", vmin=.8, vmax=2)
+    fig.colorbar(im, ax=axs[1], fraction=.03, pad=.02, extend="max")
+    axs[1].set_title(f"ganancia 200 / F (hasta {G.max():.2f} en las esquinas)", fontsize=11, color=TINTA)
+    for ax in axs:
+        ax.set_xticks([0, 600, 1200])
+        ax.set_yticks([0, 340, 680])
+        ax.tick_params(labelsize=9)
+    fig.tight_layout()
+    fig.savefig(carpeta / "fondo-ganancia.png")
+    plt.close(fig)
+
+    # 3) Antes y después, y lo que quedaría por debajo de 146
+    fig, axs = plt.subplots(2, 2, figsize=(10, 6))
+    for ax, img, t in ((axs[0, 0], roi, "sin corregir"), (axs[0, 1], plano, "campo plano")):
+        ax.imshow(img, cmap="gray", vmin=0, vmax=255)
+        ax.set_title(t, fontsize=11, color=TINTA)
+    for ax, img in ((axs[1, 0], roi), (axs[1, 1], plano)):
+        ax.imshow(img < UMBRAL, cmap="gray_r", vmin=0, vmax=1)
+        ax.set_title(f"menor que {UMBRAL}: {(img < UMBRAL).sum():,} píxeles".replace(",", " "),
+                     fontsize=11, color=TINTA)
+    for ax in axs.ravel():
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color(LINEA)
+    fig.tight_layout()
+    fig.savefig(carpeta / "antes-despues.png")
+    plt.close(fig)
+
+    # 4) Histograma antes y después (grupos de 4 niveles)
+    fig, ax = plt.subplots(figsize=(9, 4.2))
+    v = np.arange(0, 256, 4) + 1.5
+    a4 = np.bincount(roi.ravel(), minlength=256).reshape(64, 4).sum(1)
+    d4 = np.bincount(plano.ravel(), minlength=256).reshape(64, 4).sum(1)
+    ax.fill_between(v, a4, step="mid", color=LINEA, label="sin corregir")
+    ax.step(v, a4, where="mid", color=SUAVE, lw=1)
+    ax.step(v, d4, where="mid", color=ACENTO, lw=2, label="campo plano")
+    ax.axvline(UMBRAL, color=ORO, ls="--", lw=1.6)
+    ax.text(UMBRAL - 3, 4e5, str(UMBRAL), color=ORO, ha="right", fontsize=11, weight="bold")
+    ax.set_yscale("log")
+    ax.set_xlim(0, 255)
+    ax.set_ylim(0.8, 1e6)
+    ax.set_xlabel("nivel de gris")
+    ax.set_ylabel("píxeles por grupo de 4 niveles")
+    ax.grid(axis="y", color=LINEA, lw=.6)
+    ax.legend(frameon=False, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(carpeta / "histograma-plano.png")
+    plt.close(fig)
+    print(f"\nFiguras de la lección 2 guardadas en {carpeta}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", default=os.environ.get("FCDATAZJU", "FCDataZJU"),
@@ -296,7 +470,8 @@ def main():
     cap = cv2.VideoCapture(str(ruta))
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     print(f"OpenCV {cv2.__version__}, NumPy {np.__version__}")
-    leccion1(cap, total, args.figuras)
+    d = leccion1(cap, total, args.figuras)
+    leccion2(d, args.figuras)
 
 
 if __name__ == "__main__":

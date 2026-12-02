@@ -1,7 +1,7 @@
 # Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
 
 - **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
-- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lección 1 escrita (2026-12-01).
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 y 2 escritas (2026-12-01).
 - **Fuentes:** el contador de peces de Mel, repositorio público
   <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
   `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
@@ -82,7 +82,7 @@ Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 |---|---|---|---|---|
 | **Parte 1** | **La imagen y su preparación** | | | |
 | 1 | `01-imagen-digital.mdx` | El problema (contar truchas en un canal), por qué sin IA; el dataset FCDataZJU; imagen como matriz, píxel, coordenadas, luminancia Y desde BGR, histograma, ROI (a mano y automática con el fondo vacío) y giro de 90° / cambio de escala a 1280×720 | README, `segmentacion.recortar`, `roi.detectar`, `perfil.fx/fy` | escrita (falta revisión de Mel) |
-| 2 | `02-campo-plano.mdx` | Retroiluminación no uniforme; fondo por **mediana temporal** (por qué la mediana y no la media cuando pasa un pez); ganancia nivel/fondo; saturación a 255 | `ganancia`, `campo_plano` | pendiente |
+| 2 | `02-campo-plano.mdx` | Retroiluminación no uniforme; fondo por **mediana temporal** (por qué la mediana y no la media cuando pasa un pez); ganancia nivel/fondo; saturación a 255 | `ganancia`, `campo_plano` | escrita (falta revisión de Mel) |
 | 3 | `03-filtrado.mdx` | Ruido; **convolución** y correlación; kernel gaussiano 3×3 separable; bordes de la imagen | `suavizar` | pendiente |
 | **Parte 2** | **Segmentación** | | | |
 | 4 | `04-umbralizacion.mdx` | Umbral global inverso (pez si $g < 146$; en OpenCV, `THRESH_BINARY_INV` con 145); elegirlo con el histograma (fondo en 200, pez < 146); Otsu como comparación; qué pasa si cambia la exposición (interactivo: deslizador de umbral) | `umbralizar`, README nivel 2 | pendiente |
@@ -124,5 +124,11 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
   `astro dev` corriendo). Con `fullPage`, las imágenes de más abajo salen en blanco (carga diferida):
   capturarlas con un selector, p. ej. `"figure >> nth=2"`.
 - **Portada provisional:** el cuadro 300 recortado a la ROI. Pendiente una portada Manim (`sim3blue1brown`).
-- Siguiente: lección 2 (campo plano). La lección 1 ya adelanta que las esquinas sin corregir bajan de 146.
+- **Lección 2 escrita** (2026-12-01): modelo f = F·t, mediana temporal (píxel (75, 491) de m4: 4 de 60
+  muestras con pez, mediana 188, media 181.90), ganancia y corrección con truncamiento (pez 87 → 76),
+  resultado (< 146: 41 674 → 16 751; fondo oscuro 25 235 → 13). En m4 la media y la mediana difieren
+  ≤ 6.85 (pocos peces); en m21 (1000 peces) ≤ 12.8: la ventaja de la mediana es sobre todo teórica en
+  estos videos, y la lección lo dice.
+- **Animación pendiente** de la mediana temporal (Manim), prevista para la lección 2: ofrecida a Mel.
+- Siguiente: lección 3 (filtrado: convolución, gaussiano 3×3).
 - Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.

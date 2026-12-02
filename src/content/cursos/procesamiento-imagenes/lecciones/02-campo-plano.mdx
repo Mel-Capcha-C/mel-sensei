@@ -1,0 +1,284 @@
+---
+title: "Fondo y campo plano"
+course: procesamiento-imagenes
+order: 2
+duration: 35
+description: "El fondo del canal no está iluminado igual en todas partes: se estima con la mediana temporal y se corrige dividiendo por él."
+objectives:
+  - Explicar por qué un fondo no uniforme hace fallar un umbral fijo.
+  - Estimar el fondo con la mediana temporal y explicar por qué la mediana resiste a los peces y la media no.
+  - Calcular la ganancia y la imagen corregida de un píxel, con saturación y truncamiento.
+  - Interpretar el umbral 146 como una fracción de la luz que deja pasar el pez.
+prerequisites:
+  - "Lección 1: la imagen digital"
+  - Mediana y media de una lista de números
+slides: procesamiento-imagenes/campo-plano
+materials:
+  - title: escena.py
+    file: escena.py
+    description: "Calcula todos los números y figuras del curso. Necesita FCDataZJU: «python escena.py --datos ruta/a/FCDataZJU»."
+updated: 2026-12-01
+---
+
+## El fondo no es parejo
+
+En la lección 1 vimos que las esquinas del canal son más oscuras que el centro. Si al canal **vacío**
+(sin peces) le medimos el gris, llamándolo **fondo** $F(x, y)$, dentro de la ROI del video m4 queda así:
+
+| Lugar | Píxel (en la ROI) | Fondo $F$ |
+|---|---|---|
+| centro | $(607, 342)$ | 227 |
+| esquina superior izquierda | $(0, 0)$ | 124 |
+| esquina superior derecha | $(1213, 0)$ | 70 |
+| esquina inferior izquierda | $(0, 683)$ | 61 |
+| esquina inferior derecha | $(1213, 683)$ | 49 |
+
+Las causas son varias: la lente oscurece los bordes (**viñeteado**), la lámpara no ilumina igual en todo
+el canal y las paredes hacen sombra. El problema es que **25 560 píxeles del canal vacío** (el 3.08 %
+de la ROI) ya son más oscuros que 146, el umbral del pez. Con un umbral fijo, las esquinas serían
+«peces» en todos los cuadros.
+
+## Un modelo de la imagen
+
+El canal está **retroiluminado**: la luz atraviesa el agua y llega a la cámara. Un pez deja pasar solo
+una parte. Podemos escribir cada píxel como
+
+$$
+f(x, y) = F(x, y) \cdot t(x, y) \tag{1}
+$$
+
+- $F(x, y)$ es la luz que llega a ese píxel con el canal vacío: el fondo.
+- $t(x, y)$ es la **transmitancia**: la fracción de luz que deja pasar lo que hay en ese punto. Vale 1
+  donde solo hay agua y menos de 1 donde hay un pez.
+
+Si conocemos $F$, **dividir** por él deja solo lo que importa, $t = f / F$, igual en todo el canal. Es la
+**corrección de campo plano** (*flat field*), la misma que se usa en astronomía y en microscopía.
+
+**Ejemplo.** El píxel del pez de la lección 1, $(940, 309)$ en el cuadro, es $(874, 273)$ en la ROI. Allí
+$f = 87$ y $F = 226$, así que el pez deja pasar $t = 87/226 = 0.385$ de la luz
+<Ayuda>87 / 226 = 0.385: el pez deja pasar el 38.5 % de la luz que llegaría a ese píxel sin él.</Ayuda>.
+¿Qué pasaría si **el mismo pez** cruzara por una zona donde $F = 100$?
+
+| | Fondo 226 (centro) | Fondo 100 (borde) |
+|---|---|---|
+| Gris del pez $F \cdot t$ | 87.0 <Ayuda>226 × 0.385 = 87.0</Ayuda> | 38.5 <Ayuda>100 × 0.385 = 38.5</Ayuda> |
+| Restar: $F - f$ | 139.0 | 61.5 |
+| Dividir: $200 \cdot f / F$ | 77.0 <Ayuda>200 × 87 / 226 = 200 × 0.385 = 77.0</Ayuda> | 77.0 <Ayuda>200 × 38.5 / 100 = 200 × 0.385 = 77.0</Ayuda> |
+
+Restar el fondo daría un contraste distinto según dónde esté el pez. Dividir da lo mismo en todas
+partes, porque la iluminación **multiplica**.
+
+## Estimar el fondo: la mediana temporal
+
+Para dividir por $F$ hay que conocerlo, pero casi nunca tenemos una foto del canal vacío: los peces
+pasan todo el tiempo. La idea es mirar **cada píxel a lo largo del tiempo**. La mayor parte del tiempo
+ve fondo, y solo a veces pasa un pez por encima.
+
+El contador toma **60 cuadros repartidos en todo el video** (parámetro `fondo_cuadros`): en m4, los
+cuadros 0, 8, 16, 25… hasta el 498. Para cada píxel ordena sus 60 valores y se queda con la
+**mediana**. En el conteo en vivo, en cambio, usa los primeros 3 segundos con el canal vacío.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/serie-pixel.png"
+  alt="Gráfica de los 60 valores de un píxel a lo largo del video: casi todos entre 180 y 193, con cuatro caídas marcadas como pez (117, 57, 88 y 117). La mediana, 188, pasa por el medio de los puntos de fondo; la media, 181.9, queda por debajo."
+  caption="Las 60 muestras del píxel (75, 491) del cuadro, el que más veces ve un pez en m4. Calculado con el video m4 de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+Este píxel ve un pez en 4 de las 60 muestras (57, 88, 117 y 117):
+
+- **Mediana: 188.** Las cuatro muestras oscuras quedan al principio de la lista ordenada y no llegan al
+  medio <Ayuda>Con 60 valores, la mediana es el promedio de los valores 30.º y 31.º de la lista ordenada. Las 4 muestras de pez ocupan los puestos 1 a 4, así que los puestos 30 y 31 son de fondo: los dos valen 188.</Ayuda>.
+- **Media: 181.90.** Cada muestra oscura tira hacia abajo. Sin ellas, la media sería 188.12
+  <Ayuda>Suma de las 56 muestras de fondo / 56 = 188.12. Con las 4 de pez, la suma baja y la media queda en 181.90.</Ayuda>,
+  casi la mediana.
+
+La mediana aguanta mientras **menos de la mitad** de las muestras sean de pez: con 29 muestras oscuras
+de 60, los puestos 30 y 31 siguen siendo fondo. La media se equivoca con una sola muestra.
+
+<Callout type="nota" title="En m4 hay pocos peces">
+En m4 los peces cruzan rápido y separados: ningún píxel ve un pez en más de 4 de las 60 muestras, y en
+toda la ROI la media y la mediana se diferencian como mucho en 6.85 niveles. La mediana importa cuando
+hay muchos peces o un grupo lento. Si un objeto se queda quieto **más de la mitad del tiempo**, la
+mediana también lo toma por fondo: de esos objetos estáticos se ocupa la lección 6.
+</Callout>
+
+¿Por qué repartir los 60 cuadros en todo el video y no tomar 60 seguidos? Porque en cuadros seguidos un
+mismo pez lento cubre el mismo píxel varias veces y puede llegar a la mitad de las muestras.
+
+## Ganancia y corrección
+
+Con el fondo $F$ estimado, el contador calcula **una vez** la **ganancia** de cada píxel y después, en
+cada cuadro, solo multiplica (`ganancia` y `campo_plano` en
+[`segmentacion.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/segmentacion.py)):
+
+$$
+G(x, y) = \frac{\text{nivel}}{\max\big(F(x, y),\, 1\big)} \tag{2}
+$$
+
+$$
+g(x, y) = \Big\lfloor \min\big(f(x, y) \cdot G(x, y),\; 255\big) \Big\rfloor \tag{3}
+$$
+
+- **`nivel` = 200** (perfil `canal_fcdatazju`): el gris que tendrá el fondo corregido en todas partes.
+  Se deja por debajo de 255 para que lo que sea **más claro** que el fondo (un reflejo, espuma) todavía
+  se vea.
+- $\max(F, 1)$ evita dividir por cero en un píxel totalmente negro.
+- $\min(\cdot, 255)$: un resultado mayor que 255 no cabe en un `uint8` y se **satura** a 255. En el
+  cuadro 300 no pasa en ningún píxel.
+- $\lfloor\cdot\rfloor$: el contador **trunca** (quita los decimales) al pasar a `uint8`; no redondea.
+
+**Ejemplo.** Seis píxeles del cuadro 300 dentro de la ROI:
+
+| Píxel (ROI) | $f$ | $F$ | $G = 200/F$ | $f \cdot G$ | $g$ |
+|---|---|---|---|---|---|
+| centro $(607, 342)$ | 227 | 227 | 0.8811 <Ayuda>200 / 227 = 0.8811</Ayuda> | 200.00 <Ayuda>227 × 0.8811 = 200.00: el fondo queda exactamente en el nivel.</Ayuda> | 200 |
+| sup. izq. $(0, 0)$ | 118 | 124 | 1.6129 <Ayuda>200 / 124 = 1.6129</Ayuda> | 190.32 <Ayuda>118 × 1.6129 = 190.32</Ayuda> | 190 |
+| sup. der. $(1213, 0)$ | 68 | 70 | 2.8571 <Ayuda>200 / 70 = 2.8571</Ayuda> | 194.29 <Ayuda>68 × 2.8571 = 194.29</Ayuda> | 194 |
+| inf. izq. $(0, 683)$ | 59 | 61 | 3.2787 <Ayuda>200 / 61 = 3.2787</Ayuda> | 193.44 <Ayuda>59 × 3.2787 = 193.44</Ayuda> | 193 |
+| inf. der. $(1213, 683)$ | 49 | 49 | 4.0816 <Ayuda>200 / 49 = 4.0816, la ganancia más alta de la ROI.</Ayuda> | 200.00 <Ayuda>49 × 4.0816 = 200.00</Ayuda> | 200 |
+| pez $(874, 273)$ | 87 | 226 | 0.8850 <Ayuda>200 / 226 = 0.8850</Ayuda> | 76.99 <Ayuda>87 × 0.8850 = 76.99</Ayuda> | **76** |
+
+Las cuatro esquinas, que antes valían entre 49 y 118, ahora valen entre 190 y 200: todas muy por
+encima de 146. El pez queda en 76: el 77.0 del ejemplo anterior, truncado <Ayuda>76.99 sin decimales es 76; redondeando sería 77. La diferencia es de un nivel de gris y no cambia nada, pero explica por qué el contador da 76.</Ayuda>.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/fondo-ganancia.png"
+  alt="Izquierda: el fondo estimado, gris claro en el centro y más oscuro en los bordes y sobre todo en las esquinas. Derecha: la ganancia, casi blanca (cerca de 0.9) en el centro y azul intenso en las esquinas y el borde inferior."
+  caption="El fondo F estimado con la mediana de 60 cuadros y su ganancia 200/F (la escala de color se corta en 2; en las esquinas llega a 4.08). Calculado con el video m4 de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+## El resultado
+
+<Figure
+  src="procesamiento-imagenes/imagenes/antes-despues.png"
+  alt="Arriba, el cuadro 300 sin corregir (bordes oscuros) y con campo plano (gris parejo). Abajo, en negro, los píxeles menores que 146: sin corregir aparecen los peces y una franja en todo el borde; con campo plano, solo los peces."
+  caption="Arriba: la ROI del cuadro 300 antes y después del campo plano. Abajo: en negro, los píxeles más oscuros que 146. Cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0, en gris, corregido y umbralizado."
+/>
+
+| ROI del cuadro 300 | Moda | Menores que 146 | En el fondo oscuro |
+|---|---|---|---|
+| Sin corregir | 226 | 41 674 (5.02 %) | 25 235 <Ayuda>De los 25 560 píxeles con F menor que 146 (ninguno tiene pez en el cuadro 300), 25 235 bajan de 146.</Ayuda> |
+| Campo plano | 200 | 16 751 (2.02 %) | 13 <Ayuda>Después de corregir, solo 13 de esos 25 560 píxeles siguen por debajo de 146: ruido en el borde.</Ayuda> |
+
+- La franja oscura del borde desaparece: de 25 235 píxeles de fondo «oscuros» quedan 13.
+- Los 16 751 píxeles que quedan por debajo de 146 son casi todos peces.
+- El fondo se vuelve parejo: su desviación estándar baja de 23.5 a 2.9 niveles.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/histograma-plano.png"
+  alt="Histograma en escala logarítmica: sin corregir, el fondo se reparte entre 150 y 230; con campo plano, se concentra en un pico estrecho alrededor de 200 y la zona entre 140 y 180 tiene diez veces menos píxeles."
+  caption="Histograma de la ROI del cuadro 300 antes y después del campo plano (grupos de 4 niveles, escala logarítmica). Calculado a partir de un cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+Ahora el umbral tiene un significado físico. Como el fondo vale 200 en todas partes, «más oscuro que 146»
+quiere decir **«deja pasar menos del 73 % de la luz»** <Ayuda>146 / 200 = 0.73</Ayuda>, esté donde esté el pez.
+
+## En código
+
+```python title="campo_plano.py"
+import cv2
+import numpy as np
+
+cap = cv2.VideoCapture("FCDataZJU/MicropterusSalmoides/200/videos/m4.mp4")
+total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))      # 499
+x0, y0, nivel = 66, 36, 200.0
+
+def roi_gris(k):
+    cap.set(cv2.CAP_PROP_POS_FRAMES, k)
+    ok, bgr = cap.read()
+    return cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)[y0:, x0:]
+
+# 1) Fondo: mediana de 60 cuadros repartidos en el video
+idx = np.linspace(0, total - 1, 60).astype(int)
+F = np.median(np.stack([roi_gris(k) for k in idx]), axis=0)
+
+# 2) Ganancia, una sola vez
+G = nivel / np.maximum(F, 1.0)
+
+# 3) Corrección de cada cuadro: multiplicar, saturar y truncar
+f = roi_gris(300)
+g = np.minimum(f * G, 255).astype(np.uint8)
+print(f[273, 874], g[273, 874])                      # 87 76
+print((f < 146).sum(), (g < 146).sum())              # 41674 16751
+```
+
+El contador hace lo mismo con `cv2.multiply` por bloques de filas y en dos hilos, para que en la
+Raspberry Pi quepa en la memoria caché; el resultado es idéntico.
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="¿Por qué el fondo se estima con la mediana de los cuadros y no con la media?"
+  options={[
+    'Porque la mediana es más rápida de calcular',
+    'Porque las pocas muestras en que pasa un pez no mueven la mediana, pero sí bajan la media',
+    'Porque la media puede dar valores mayores que 255',
+    'Porque la mediana siempre da un número entero',
+  ]}
+  answer={1}
+  explanation="Mientras menos de la mitad de las muestras de un píxel sean de pez, la mediana es un valor de fondo. En el píxel (75, 491) de m4, 4 muestras de pez bajan la media de 188.12 a 181.90, y la mediana sigue en 188."
+/>
+
+<Quiz
+  question="¿Por qué se divide por el fondo en lugar de restarlo?"
+  options={[
+    'Porque dividir es más rápido',
+    'Porque la iluminación multiplica: al dividir, el mismo pez da el mismo gris en el centro y en el borde',
+    'Porque restar podría dar números negativos',
+    'Porque así el fondo queda en 255',
+  ]}
+  answer={1}
+  explanation="El píxel es f = F · t. Dividir por F deja la transmitancia t, que no depende de la luz. Un pez con t = 0.385 da 77 tanto sobre un fondo de 226 como sobre uno de 100; restando daría 139 y 61.5."
+/>
+
+<Quiz
+  question="En un píxel donde el fondo vale F = 50, ¿cuál es la ganancia con nivel = 200?"
+  options={['0.25', '4', '150', '250']}
+  answer={1}
+  explanation="G = nivel / F = 200 / 50 = 4. Ese píxel se multiplica por 4 en cada cuadro."
+/>
+
+**Ejercicio 1.** Un píxel tiene estas 9 muestras a lo largo del video: 226, 224, 90, 227, 225, 88, 226,
+95, 225. Calcula su mediana y su media. Repite con 226, 92, 90, 227, 87, 88, 226, 95, 225. ¿En cuál de
+los dos casos la mediana da un buen fondo, y por qué?
+
+<details>
+<summary>Mostrar solución</summary>
+
+- Primera lista ordenada: 88, 90, 95, 224, 225, 225, 226, 226, 227. Mediana (5.º valor): **225**.
+  Media: $1626 / 9 = 180.67$.
+- Segunda lista ordenada: 87, 88, 90, 92, 95, 225, 226, 226, 227. Mediana: **95**. Media:
+  $1356 / 9 = 150.67$.
+
+En la primera, 3 de 9 muestras son de pez (menos de la mitad) y la mediana es fondo. En la segunda son
+5 de 9 (más de la mitad) y la mediana ya es un pez. La media falla en los dos casos.
+</details>
+
+**Ejercicio 2.** En la esquina superior derecha de la ROI, $F = 70$. Calcula la ganancia y el valor
+corregido $g$ de un píxel con $f = 68$ y de otro con $f = 100$ (un reflejo).
+
+<details>
+<summary>Mostrar solución</summary>
+
+- $G = 200 / 70 = 2.8571$.
+- $f = 68$: $68 \cdot 2.8571 = 194.29 \to 194$ (fondo, casi en el nivel).
+- $f = 100$: $100 \cdot 2.8571 = 285.71$, mayor que 255, así que **se satura**: $g = 255$.
+
+En las esquinas la ganancia es alta: cualquier reflejo o ruido se amplifica casi tres veces.
+</details>
+
+**Ejercicio 3.** Con el campo plano el fondo vale 200 y el umbral es 146. Un pez deja pasar el 70 % de
+la luz ($t = 0.70$) y otro, más claro, el 80 % ($t = 0.80$). ¿Cuál de los dos queda por debajo del
+umbral? ¿Depende de dónde estén en el canal?
+
+<details>
+<summary>Mostrar solución</summary>
+
+Tras el campo plano, el pez vale $200 \cdot t$:
+
+- $t = 0.70$: $200 \cdot 0.70 = 140 < 146$ → **sí** se detecta.
+- $t = 0.80$: $200 \cdot 0.80 = 160 \geq 146$ → **no** se detecta.
+
+No depende del lugar: la corrección deja el mismo valor en el centro y en las esquinas. El umbral 146
+equivale a «deja pasar menos del 73 % de la luz» ($146/200 = 0.73$).
+</details>
