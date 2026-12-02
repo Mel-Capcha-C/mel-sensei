@@ -51,7 +51,7 @@ t es la transmitancia: la fracción de luz que deja pasar el pez. Vale 1 en el a
 - Mediana **188** · media 181.90 (sin pez: 188.12)
 
 Note:
-La mediana aguanta mientras menos de la mitad de las muestras sean de pez; la media se mueve con una sola. Si un objeto se queda quieto más de la mitad del tiempo, la mediana también lo toma por fondo: eso lo resuelve la lección 6. En vivo, el fondo se toma de los primeros 3 segundos con el canal vacío.
+Aquí se reproduce la animación MedianaTemporal (32 s, al principio de la lección). La mediana aguanta mientras menos de la mitad de las muestras sean de pez; la media se mueve con una sola. Si un objeto se queda quieto más de la mitad del tiempo, la mediana también lo toma por fondo: eso lo resuelve la lección 6. En vivo, el fondo se toma de los primeros 3 segundos con el canal vacío.
 
 ---
 

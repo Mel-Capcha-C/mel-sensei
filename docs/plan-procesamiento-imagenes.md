@@ -108,7 +108,7 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
 - `ThresholdLab`: deslizador de umbral sobre un cuadro real con su histograma (lecciones 4 y 6).
 - `MorphGrid`: matriz 8×8 editable con erosión / dilatación / apertura paso a paso (lección 5).
 - `PersistenceDemo`: el nivel baja y las cimas nacen y se funden (lección 9).
-- Manim: portada del curso; la mediana temporal limpiando el fondo (2); el barrido de niveles (9);
+- Manim: portada del curso; la mediana temporal de un píxel (2, **hecha**); el barrido de niveles (9);
   predicción + asociación húngara en tres cuadros (11).
 
 ## Pendientes y notas para la próxima sesión
@@ -129,6 +129,8 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
   resultado (< 146: 41 674 → 16 751; fondo oscuro 25 235 → 13). En m4 la media y la mediana difieren
   ≤ 6.85 (pocos peces); en m21 (1000 peces) ≤ 12.8: la ventaja de la mediana es sobre todo teórica en
   estos videos, y la lección lo dice.
-- **Animación pendiente** de la mediana temporal (Manim), prevista para la lección 2: ofrecida a Mel.
+- **Animación `MedianaTemporal`** (lección 2, 32 s, 2026-12-01): las 60 muestras del píxel (75, 491), la
+  media, el ordenamiento y la mediana (puestos 30 y 31). Código en `materiales/animaciones_manim.py`
+  (datos copiados de la salida de `escena.py`), video en `public/cursos/procesamiento-imagenes/videos/`.
 - Siguiente: lección 3 (filtrado: convolución, gaussiano 3×3).
 - Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.
