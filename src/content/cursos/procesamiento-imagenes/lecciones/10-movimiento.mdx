@@ -1,0 +1,465 @@
+---
+title: "El modelo de movimiento: adónde salta el pez"
+course: procesamiento-imagenes
+order: 10
+duration: 45
+description: "Un pez cruza el canal en unos tres cuadros. Para reconocerlo de un cuadro al siguiente hay que predecir su salto: un polinomio de la posición ajustado por mínimos cuadrados, más la memoria AR(1) de cada pez."
+objectives:
+  - Medir el salto de un pez entre dos cuadros con las cajas de sus detecciones.
+  - Ajustar el salto en función de la posición por mínimos cuadrados, con descarte robusto de valores atípicos.
+  - Explicar el residuo AR(1) y usarlo para predecir el siguiente salto con menos incertidumbre.
+  - Describir la calibración automática por votación de desplazamientos.
+prerequisites:
+  - "Lección 9: persistencia"
+  - "Rectas y parábolas; suma de cuadrados"
+slides: procesamiento-imagenes/movimiento
+materials:
+  - title: escena.py
+    file: escena.py
+    description: "Calcula todos los números y figuras del curso. Necesita FCDataZJU: «python escena.py --datos ruta/a/FCDataZJU». La lección 10 recorre los 26 videos de lubina (unos 2 minutos con 4 núcleos)."
+updated: 2026-12-02
+---
+
+## Del cuadro al video
+
+Las lecciones 1 a 9 terminan en una lista de **detecciones**: en cada cuadro, una caja por pez. Pero el
+contador no puede contar cajas. En m4 hay **561 detecciones** <Ayuda>Las cajas que da la detección completa de las lecciones 1 a 9 en los 499 cuadros de m4; escena.py da las mismas que el contador.</Ayuda>
+para **200 peces**: cada pez se ve unas 2.8 veces <Ayuda>561 / 200 = 2.8 detecciones por pez.</Ayuda>
+mientras cruza el canal.
+
+Para contar cada pez **una sola vez**, hay que reconocerlo de un cuadro al siguiente. Y como un pez cruza
+el canal en unos tres cuadros, no está «más o menos en el mismo sitio»: salta cientos de píxeles. Antes de
+emparejar hace falta **predecir** adónde salta. Esa predicción es el **modelo de movimiento**, y es el tema
+de esta lección. La lección 11 la usará para emparejar y la 12, para contar.
+
+## Un pez, tres vistas
+
+En los cuadros 403, 404 y 405 de m4 pasa una lubina sola en su franja del canal. La figura superpone los
+tres cuadros (el mínimo de los tres: donde hay un pez en cualquiera de ellos, queda oscuro).
+
+<Figure
+  src="procesamiento-imagenes/imagenes/tres-vistas-m4.png"
+  alt="El canal de m4 con tres vistas del mismo pez en los cuadros 403, 404 y 405, cada una en su caja de color: azul a la izquierda, dorado en el centro y rojo a la derecha. Flechas negras unen sus centros, con los saltos 429.7 px y 486.6 px. Se ven además otros peces de los tres cuadros, en gris."
+  caption="El mismo pez en tres cuadros seguidos de m4: salta 429.7 y 486.6 píxeles. Calculado a partir de cuadros de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+Las tres cajas y sus centros, en las coordenadas del seguimiento (las explica el apartado siguiente):
+
+| Cuadro | Caja: esquina izquierda-arriba | Caja: esquina derecha-abajo | Centro |
+|---|---|---|---|
+| 403 | (258.3, 226.3) | (317.4, 332.6) | (287.8, 279.5) |
+| 404 | (691.7, 275.8) | (743.3, 383.2) | (717.5, 329.5) |
+| 405 | (1173.5, 316.8) | (1234.7, 403.2) | (1204.1, 360.0) |
+
+El **salto** en $x$ es la diferencia de los centros: $717.5 - 287.8 = 429.7$ y luego
+$1204.1 - 717.5 = 486.6$ píxeles <Ayuda>El script resta los centros sin redondear; con los valores de la tabla sale lo mismo al décimo.</Ayuda>.
+En $y$, el pez baja 50.0 y luego 30.5 píxeles.
+
+<Callout type="nota" title="Cajas cortadas por el borde">
+Si una caja toca el borde izquierdo o derecho (a menos de 4 píxeles), su centro no es el del pez: falta un
+trozo. Entonces el contador mide el salto con el lado de la caja que sí se ve en los dos cuadros (el
+derecho si el pez está entrando, el izquierdo si está saliendo). Es la función `desplazamiento` de
+[`tracking.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/tracking.py).
+</Callout>
+
+### Coordenadas del seguimiento
+
+El seguimiento no trabaja en píxeles de la ROI (1214 × 684), sino en la ROI estirada a **1280 × 720**:
+
+$$
+x_{\text{seg}} = 1.0544\, x_{\text{ROI}}, \qquad y_{\text{seg}} = 1.0526\, y_{\text{ROI}}
+$$
+
+<Ayuda>1280 / 1214 = 1.0544 y 720 / 684 = 1.0526.</Ayuda> Así, los números del modelo de movimiento no
+cambian si otro canal usa otra ROI u otra cámara: siempre se mide sobre el mismo «canal normalizado». Desde
+aquí, todas las posiciones y saltos de esta lección están en estas coordenadas.
+
+## El salto depende del lugar
+
+¿Saltan igual todos los peces? Con un pez no se sabe. El contador busca en los **26 videos de lubina**
+todos los peces **aislados**: un pez sin otro a menos de 160 píxeles en vertical en su cuadro, y con un
+único candidato en el cuadro siguiente (a menos de 110 píxeles en vertical y más de 50 por delante). Así
+no hay dudas de que las dos cajas son el mismo pez. Salen **2210 pares** (dos cuadros seguidos) y
+**425 ternas** (tres) <Ayuda>Función aislados de escena.py, igual a la de calibracion.py del contador, sobre las detecciones de los 26 videos.</Ayuda>.
+
+El salto cambia con la posición, y el contador lo modela con un polinomio de segundo grado en $x$ y en $y$:
+
+$$
+\begin{aligned}
+\text{salto}(x, y) = c_0 &+ c_1 u + c_2 u^2 \\
+&+ c_3 w + c_4 w^2
+\end{aligned}
+$$
+
+con dos variables **centradas y escaladas**:
+
+$$
+\begin{aligned}
+u &= \frac{\min(\max(x, 0), 700)}{1000} - 0.3 \\
+w &= \frac{y}{720} - 0.5
+\end{aligned}
+$$
+
+Centrar hace que $c_0$ tenga un significado directo: es el salto en $u = 0$, $w = 0$, es decir, en
+$x = 300$ y en el centro vertical del canal, $y = 360$. Escalar deja $u$ y $w$ entre −0.5 y 0.5, y así los
+cinco coeficientes tienen tamaños comparables.
+
+Dos detalles salen de los datos:
+
+- **Solo pares con $x < 560$.** Un pez que está en $x = 600$ salta unos 540 píxeles y su caja del cuadro
+  siguiente queda cortada o fuera del canal. Solo se verían completos los peces lentos, y el ajuste creería
+  que a la derecha todos van más despacio. Este sesgo se llama **censura**: los datos que faltan no faltan
+  al azar. Quedan **1776 pares**.
+- **El tope en $x = 700$.** Más allá de 560 no hay datos, y una parábola puede curvarse adonde quiera fuera
+  de ellos. Con el tope, el salto previsto para cualquier $x \ge 700$ es el mismo que en 700.
+
+## Mínimos cuadrados
+
+Con los 1776 pares, cada uno da una ecuación: su salto medido $d_i$ debería ser igual al modelo en su
+posición. Son 1776 ecuaciones y 5 incógnitas, $c_0, \dots, c_4$: no hay solución exacta. Se busca la que
+deja la menor **suma de cuadrados de los residuos**:
+
+$$
+\min_{c} \sum_i r_i^2, \qquad r_i = d_i - \text{salto}(x_i, y_i)
+$$
+
+### Una recta a mano
+
+Antes del caso real, uno de juguete: tres pares con el salto que depende solo de $u$, como una recta
+$c_0 + c_1 u$:
+
+| $u$ | −0.2 | 0 | 0.2 |
+|---|---|---|---|
+| salto | 440 | 500 | 520 |
+
+Se escriben las ecuaciones como $A\,c \approx d$, con una fila por par y una columna por coeficiente (la
+columna de unos para $c_0$, la de $u$ para $c_1$). La solución de mínimos cuadrados cumple las
+**ecuaciones normales**:
+
+$$
+A^\top A\, c = A^\top d
+$$
+
+Con estos números <Ayuda>AᵀA: suma de 1·1 = 3, suma de u = 0, suma de u² = 0.04 + 0 + 0.04 = 0.08. Aᵀd: suma de saltos = 1460; suma de u·salto = −88 + 0 + 104 = 16.</Ayuda>:
+
+$$
+\begin{bmatrix} 3 & 0 \\ 0 & 0.08 \end{bmatrix}
+\begin{bmatrix} c_0 \\ c_1 \end{bmatrix}
+=
+\begin{bmatrix} 1460 \\ 16 \end{bmatrix}
+$$
+
+Como las $u$ están centradas (suman 0), la matriz es diagonal y cada ecuación se resuelve sola:
+
+$$
+c_0 = \frac{1460}{3} = 486.67, \qquad c_1 = \frac{16}{0.08} = 200
+$$
+
+Los residuos son −6.67, 13.33 y −6.67, y su suma de cuadrados, 266.67: ninguna otra recta da menos.
+<Ayuda>Residuos: 440 − (486.67 − 40) = −6.67; 500 − 486.67 = 13.33; 520 − (486.67 + 40) = −6.67.</Ayuda>
+Centrar las variables no es solo estética: con ellas, $c_0$ es la media de los saltos.
+
+En el caso real, $A$ tiene 1776 filas y 5 columnas ($1, u, u^2, w, w^2$), y `np.linalg.lstsq` resuelve
+el mismo problema.
+
+### Ajuste robusto
+
+Unos pocos pares raros (un pez que se gira, una caja mal recortada) pueden mover mucho una suma de
+cuadrados. El contador repite el ajuste 4 veces y en cada vuelta descarta los pares con
+$|r_i| \ge 3.5\,\sigma$, donde $\sigma$ se estima de forma **robusta** con la mediana de los residuos:
+
+$$
+\sigma = 1.4826 \cdot \operatorname{mediana}_i |r_i|
+$$
+
+<Ayuda>En una normal, la mediana de |r| es 0.6745 σ; 1 / 0.6745 = 1.4826. A diferencia de la desviación típica, unos pocos valores enormes casi no mueven la mediana.</Ayuda>
+En la primera vuelta $\sigma = 54.66$; se descartan **8 pares** y el ajuste se estabiliza en la segunda,
+con $\sigma = 53.51$ píxeles <Ayuda>Vueltas: 1776 pares con σ = 54.66; después 1768 pares con σ = 53.51, igual en las vueltas 3 y 4.</Ayuda>.
+El resultado:
+
+| Coeficiente | Valor | Acompaña a |
+|---|---|---|
+| $c_0$ | 499.64 | 1 |
+| $c_1$ | 199.08 | $u$ |
+| $c_2$ | −194.03 | $u^2$ |
+| $c_3$ | 35.50 | $w$ |
+| $c_4$ | −270.84 | $w^2$ |
+| $\sigma_x$ | 53.51 | (dispersión) |
+
+<Figure
+  src="procesamiento-imagenes/imagenes/salto-xy.png"
+  alt="Izquierda: nube de puntos grises del salto en x (entre 250 y 700) contra la x del pez (0 a 560), con ocho cruces rojas descartadas y tres curvas crecientes del modelo, para y = 60, 400 y 660; la de 400 va más alta. Derecha: el salto sin el efecto de x contra la y del pez, con una parábola azul que tiene su máximo, unos 500 píxeles, en y = 407."
+  caption="El salto de 1776 pares aislados de los 26 videos de lubina y el modelo ajustado. Izquierda: según x, para tres alturas. Derecha: según y, con el efecto de x ya descontado. Calculado a partir de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+Lo que dice el modelo:
+
+- **Hacia la derecha, más rápido.** En el centro vertical, el salto pasa de 422.5 píxeles en $x = 0$ a
+  538.3 en $x = 560$ <Ayuda>salto(0, 360) = 499.64 + 199.08·(−0.3) − 194.03·0.09 = 422.5; salto(560, 360) = 538.3, con u = 0.26.</Ayuda>.
+  Los peces aceleran al cruzar el canal, o la lente agranda el centro de la imagen; al modelo no le hace
+  falta saber cuál de las dos: lo mide.
+- **En el centro del canal, más rápido.** Con $c_4 < 0$, el salto es una parábola en $y$ con el máximo en
+  $y = 407$ <Ayuda>El máximo de c₃w + c₄w² está en w = −c₃ / (2c₄) = 35.50 / 541.68 = 0.0655, es decir, y = (0.0655 + 0.5)·720 = 407.2.</Ayuda>,
+  y es menor cerca de los bordes: 437.8 en $y = 60$ y 467.4 en $y = 660$ (con $x = 300$). Es lo que hace
+  el agua de un canal, que corre más lenta junto a las paredes.
+- **La dispersión es grande:** $\sigma_x = 53.5$ píxeles. Dos peces en el mismo sitio pueden saltar 100
+  píxeles distinto. El modelo da el salto **típico** de un lugar, no el de cada pez.
+
+Para nuestro pez del cuadro 403, en $(287.8, 279.5)$, el modelo espera un salto de **489.8**
+<Ayuda>u = 0.2878 − 0.3 = −0.0122; w = 279.5/720 − 0.5 = −0.1118. Términos: 499.64 − 2.42 − 0.03 − 3.97 − 3.39 = 489.83.</Ayuda>,
+y el medido fue 429.7: su **residuo** es $429.7 - 489.8 = -60.2$. Es un pez lento.
+
+En vertical no hace falta un polinomio: los peces bajan una mediana de $m_y = 15.26$ píxeles por cuadro,
+con $\sigma_y = 21.85$ (de nuevo con la mediana) <Ayuda>my = mediana de los 1776 saltos en y; σy = 1.4826 · mediana de |salto en y − my|.</Ayuda>.
+
+## La memoria del pez
+
+¿El pez lento del cuadro 403 seguirá siendo lento? Para saberlo están las 425 ternas: cada una da dos
+residuos seguidos del mismo pez, $r_1$ y $r_2$. De ellas, 418 tienen los dos residuos por debajo de
+$4\sigma$ y se usan <Ayuda>Se quitan las ternas con algún |r| ≥ 4·53.51 = 214 píxeles.</Ayuda>.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/memoria-ar1.png"
+  alt="Nube de 418 puntos grises del residuo del segundo salto contra el del primero, alargada a lo largo de la diagonal. Una recta azul de pendiente 0.849 pasa por el origen, un poco por debajo de la diagonal discontinua r₂ = r₁. Un punto rojo marca el pez del cuadro 403, en (−60.2, −59.6)."
+  caption="Residuo del segundo salto contra el del primero en 418 ternas de peces aislados: el que fue lento sigue lento. Calculado a partir de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+La nube sigue la diagonal: un pez que saltó menos de lo esperado vuelve a saltar menos. El contador lo
+modela con un proceso **autorregresivo de orden 1**, AR(1):
+
+$$
+r_2 = \rho\, r_1 + e
+$$
+
+donde $e$ es la parte nueva, imprevisible. $\rho$ sale de otros mínimos cuadrados, ahora con una sola
+incógnita y sin término constante (la recta pasa por el origen):
+
+$$
+\rho = \frac{\sum r_1 r_2}{\sum r_1^2} = \frac{1\,222\,376.1}{1\,440\,064.4} = 0.8488
+$$
+
+<Ayuda>Minimizar Σ(r₂ − ρr₁)² y derivar respecto a ρ da −2Σr₁(r₂ − ρr₁) = 0, es decir, ρ = Σr₁r₂ / Σr₁².</Ayuda>
+
+Un $\rho$ cerca de 1 significa mucha memoria: el pez conserva el 85 % de su desvío de un cuadro al
+siguiente. Y lo que queda sin explicar, $e$, es mucho menor que el residuo entero:
+
+| | Desviación (robusta) |
+|---|---|
+| salto sin conocer al pez | $\sigma_x = 53.51$ |
+| salto conociendo el anterior | $\sigma_{x2} = 24.56$ |
+
+<Ayuda>σx2 = 1.4826 · mediana de |r₂ − ρ r₁| en las 418 ternas.</Ayuda>
+Conocer un salto del pez **reduce la incertidumbre a menos de la mitad**. En las 418 ternas, el error medio
+del segundo salto baja de 43.2 a 21.1 píxeles <Ayuda>Media de |r₂| (sin memoria) y de |r₂ − ρ r₁| (con memoria).</Ayuda>.
+En vertical pasa lo mismo, con menos memoria: $\rho_y = 0.6494$ y $\sigma_y$ baja de 21.85 a 10.68.
+
+## Predecir el siguiente salto
+
+Ya están todas las piezas. Para predecir dónde estará un pez tras un cuadro:
+
+$$
+\begin{aligned}
+\Delta x &= \text{salto}(x, y) + \rho\, r_x \\
+\Delta y &= m_y + \rho_y\, r_y
+\end{aligned}
+$$
+
+con incertidumbre $\sigma_{x2}$ y $\sigma_{y2}$ si se conoce el residuo del pez, o $\sigma_x$ y $\sigma_y$
+(y sin el término de memoria) si es la primera vez que se ve. El contador limita el residuo guardado a
+$\pm 3\sigma$ para que un salto mal medido no arrastre la predicción.
+
+**Nuestro pez, del cuadro 404 al 405.** Está en $(717.5, 329.5)$. Su $x$ pasa del tope, así que se usa
+$u = 0.4$ <Ayuda>min(717.5, 700)/1000 − 0.3 = 0.4; w = 329.5/720 − 0.5 = −0.0424. Términos: 499.64 + 79.63 − 31.04 − 1.51 − 0.49 = 546.24.</Ayuda>
+y el salto típico es 546.2. Su residuo del primer salto fue $r_x = -60.2$:
+
+$$
+\begin{aligned}
+\Delta x &= 546.2 + 0.8488 \cdot (-60.2) \\
+&= 546.2 - 51.1 = 495.2 \pm 24.6
+\end{aligned}
+$$
+
+El salto medido fue **486.6**: un error de −8.6 píxeles. Sin memoria, la predicción habría sido
+$546.2 \pm 53.5$, con un error de −59.6. En vertical: $15.3 + 0.6494 \cdot 34.7 = 37.8 \pm 10.7$, y el
+pez bajó 30.5 <Ayuda>ry = 50.0 − 15.26 = 34.74 (el primer salto en y menos my); 0.6494 · 34.74 = 22.56; 15.26 + 22.56 = 37.8.</Ayuda>.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/prediccion-m4.png"
+  alt="El pez en el cuadro 404 a la izquierda, con un punto dorado, y a la derecha dos elipses de predicción: una dorada, ancha, centrada a la derecha del pez del cuadro 405 (sin memoria), y una azul, más pequeña, centrada casi sobre él (con memoria). Un punto rojo marca dónde estaba el pez en el cuadro 405, dentro de la elipse azul."
+  caption="Predicción del cuadro 405 desde el 404, con elipses de 2 σ: con la memoria del pez (azul), la elipse es menos de la mitad y cae sobre el pez. Calculado a partir de cuadros de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+### Si el pez no se ve en un cuadro
+
+A veces un pez no se detecta en un cuadro (lección 12). Entonces hay que predecir **dos** saltos. El
+contador suma los saltos paso a paso, el $i$-ésimo con memoria $\rho^i r_x$ (el desvío se va olvidando), y
+hace crecer la incertidumbre como $\text{pasos}^{0.75}$:
+
+$$
+\sigma(\text{pasos}) = \sigma \cdot \text{pasos}^{0.75}
+$$
+
+Es un compromiso: si los errores de cada salto fueran independientes, crecería como $\sqrt{\text{pasos}}$;
+si fueran el mismo error repetido, como $\text{pasos}$. Con memoria, la verdad está entre las dos. Para
+nuestro pez, predecir el cuadro 405 desde el 403 (sin conocer aún su velocidad) da
+$1032.6 \pm 90.0$ <Ayuda>salto(287.8, 279.5) = 489.8 lleva al pez a x = 777.7; el segundo salto se calcula ahí. σ = 53.51 · 2^0.75 = 53.51 · 1.682 = 90.0.</Ayuda>;
+el pez avanzó 916.2. Está a 1.29 σ: dentro de lo esperado, porque la elipse ya es ancha.
+
+## Calibración automática
+
+Los peces aislados tienen un problema: en un canal con muchos peces casi no hay. El contador pide al menos
+**150 pares y 40 ternas**; en m4 solo hay 66 pares y 15 ternas aislados. Por eso tiene una segunda forma
+de calibrar, que funciona con los peces pasando **en grupo**
+([`autocalibracion.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/autocalibracion.py)).
+
+**1. Votación.** Entre dos cuadros seguidos, **cada pareja** de detecciones vota por su desplazamiento:
+la del mismo pez y también las de peces distintos. Las parejas del mismo pez votan todas por valores
+parecidos; las de peces distintos se reparten por todas partes. Los votos se acumulan en casillas de
+8 × 8 píxeles.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/votos.png"
+  alt="Izquierda: mapa de 372508 votos de desplazamiento, de −1280 a 1280 en x y de −720 a 720 en y, en tonos de azul: una nube ancha y difusa con una mancha oscura y compacta en torno a (495, 15), marcada con una cruz roja y un rectángulo. Derecha: ampliación del rectángulo, con la mancha alargada en x y la cruz en (495.0, 15.3)."
+  caption="Votación de desplazamientos en los 26 videos de lubina: las parejas del mismo pez se amontonan en un pico. Calculado a partir de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+Hay **372 508 votos**. El pico (tras suavizar el mapa) está en la casilla de $(500, 12)$; con la mediana
+de los 45 254 votos a menos de 150 píxeles se afina a **(495.0, 15.3)**: unos 470 píxeles por cuadro en
+la imagen original <Ayuda>495.0 / 1.0544 = 470. El radio es el mayor de 40 y 0.3 veces la distancia del pico al origen (0.3 · 500 = 150).</Ayuda>.
+Ya se conoce la dirección y la velocidad típicas sin haber emparejado a nadie.
+
+**2. Emparejamiento guiado.** Con ese salto como predicción, cada detección se empareja con la del cuadro
+siguiente más cercana a donde debía caer (con el algoritmo húngaro de la lección 11), y se descartan los
+casos dudosos: si un segundo candidato está casi igual de cerca, la pareja no se usa.
+
+**3. Ajuste.** Con esas parejas se hace el mismo ajuste de mínimos cuadrados y AR(1) de antes. Y se
+repite: con el modelo ya ajustado, el emparejamiento mejora. En tres vueltas se pasa de 7061 a
+**11 324 pares** y 3177 ternas, cinco veces más que con peces aislados <Ayuda>Vueltas: 7061 pares y 2134 ternas; 11 079 y 3132; 11 324 y 3177.</Ayuda>.
+
+Los dos métodos casi coinciden:
+
+| | Perfil guardado | Aislados | Automática |
+|---|---|---|---|
+| $c_0$ | 499.31 | 499.64 | 502.95 |
+| $\sigma_x$ | 54.27 | 53.51 | 52.22 |
+| $\sigma_{x2}$ | 26.73 | 24.56 | 25.30 |
+| $\rho$ | 0.832 | 0.849 | 0.764 |
+| $m_y$ | 14.74 | 15.26 | 15.26 |
+
+La columna «perfil guardado» son los valores de `pez_lubina.json`, los que usa el contador: se calibraron
+con peces aislados y una versión anterior de la detección, por eso difieren un poco de los de hoy. Las
+lecciones 11 y 12 usan esos valores guardados, como el contador.
+
+<Callout type="idea" title="Solo cambian números">
+Calibrar no cambia el algoritmo: solo los números del perfil. Para un canal nuevo (otra cámara, otra
+especie, otra velocidad del agua), basta con grabar uno o dos minutos de peces pasando y ejecutar
+`python -m fishcounter.calibrar videos --pez trucha --nuevo trucha_cal`. Si los peces no van de izquierda
+a derecha, la calibración avisa: el seguimiento solo los sigue en ese sentido.
+</Callout>
+
+## En código
+
+```python title="movimiento.py"
+import numpy as np
+
+def variables(x, y):
+    return np.clip(x, 0, 700) / 1000 - 0.3, np.asarray(y) / 720 - 0.5
+
+def ajustar_salto(x, y, d):
+    """Mínimos cuadrados robustos de salto(x, y) = c0 + c1 u + c2 u² + c3 w + c4 w²."""
+    u, w = variables(x, y)
+    A = np.stack([np.ones_like(u), u, u * u, w, w * w], 1)
+    ok = np.ones(len(d), bool)
+    for _ in range(4):
+        c = np.linalg.lstsq(A[ok], d[ok], rcond=None)[0]
+        r = d - A @ c
+        sigma = 1.4826 * np.median(np.abs(r[ok]))      # desviación robusta
+        ok = np.abs(r) < 3.5 * sigma                   # fuera los atípicos
+    return c, sigma
+
+def ajustar_memoria(r1, r2):
+    """AR(1): r2 ≈ ρ r1. Devuelve ρ y la desviación de lo que queda."""
+    rho = np.clip(r1 @ r2 / (r1 @ r1), 0, 1)
+    return rho, 1.4826 * np.median(np.abs(r2 - rho * r1))
+
+def predecir(c, rho, x, y, rx=None):
+    u, w = variables(x, y)
+    salto = c[0] + c[1] * u + c[2] * u * u + c[3] * w + c[4] * w * w
+    return salto + (rho * rx if rx is not None else 0.0)
+```
+
+`escena.py` añade la búsqueda de peces aislados, la votación y el emparejamiento guiado. Sobre las
+detecciones de los 26 videos da los mismos valores que `python -m fishcounter.calibrar` del contador, con
+los dos métodos.
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="¿Por qué el ajuste del salto solo usa pares con x < 560?"
+  options={[
+    'Porque a la derecha de 560 no hay peces',
+    'Porque los peces rápidos de esa zona salen del canal en el cuadro siguiente y solo quedarían los lentos',
+    'Porque la parábola no se puede calcular con x grande',
+    'Para que el ajuste sea más rápido',
+  ]}
+  answer={1}
+  explanation="Un pez en x = 600 salta unos 540 píxeles: su caja siguiente queda cortada o fuera. Solo se emparejarían completos los lentos y el ajuste creería que a la derecha todos van despacio. Es un sesgo de censura."
+/>
+
+<Quiz
+  question="Con ρ = 0.85, un pez que saltó 60 píxeles menos de lo esperado, ¿cuánto se espera que se desvíe en el salto siguiente?"
+  options={['0 píxeles', '51 píxeles menos', '60 píxeles menos', '71 píxeles menos']}
+  answer={1}
+  explanation="El residuo siguiente esperado es ρ · r = 0.85 · (−60) = −51: conserva el 85 % de su desvío."
+/>
+
+<Quiz
+  question="¿Qué hace la votación de desplazamientos de la calibración automática?"
+  options={[
+    'Cuenta cuántos peces hay en cada cuadro',
+    'Empareja cada pez con el más cercano del cuadro siguiente',
+    'Acumula los desplazamientos de todas las parejas de detecciones; las del mismo pez forman un pico',
+    'Elige los peces aislados del video',
+  ]}
+  answer={2}
+  explanation="Todas las parejas votan, también las de peces distintos. Pero solo las del mismo pez coinciden en un valor, y forman el pico que da la velocidad típica."
+/>
+
+### Ejercicios
+
+**Ejercicio 1.** Con los coeficientes ajustados ($c_0 = 499.64$, $c_1 = 199.08$, $c_2 = -194.03$,
+$c_3 = 35.50$, $c_4 = -270.84$), calcula el salto esperado de un pez en $x = 300$, $y = 60$ (junto al
+borde de arriba) y en $x = 900$, $y = 360$.
+
+<details>
+<summary>Mostrar solución</summary>
+
+- En $(300, 60)$: $u = 0$ y $w = 60/720 - 0.5 = -0.4167$. El salto es
+  $499.64 + 35.50 \cdot (-0.4167) - 270.84 \cdot 0.1736 = 499.64 - 14.79 - 47.02 = 437.8$.
+- En $(900, 360)$: la $x$ pasa del tope, así que $u = 0.7 - 0.3 = 0.4$, y $w = 0$. El salto es
+  $499.64 + 79.63 - 31.04 = 548.2$, el mismo que en $x = 700$.
+</details>
+
+**Ejercicio 2.** Ajusta por mínimos cuadrados una recta $c_0 + c_1 u$ a los pares $(u, \text{salto})$:
+$(-0.1, 470)$, $(0, 480)$ y $(0.1, 520)$. ¿Cuál es la suma de cuadrados de los residuos?
+
+<details>
+<summary>Mostrar solución</summary>
+
+Las $u$ suman 0, así que $A^\top A$ es diagonal: $\sum 1 = 3$ y $\sum u^2 = 0.02$. Además,
+$\sum \text{salto} = 1470$ y $\sum u \cdot \text{salto} = -47 + 52 = 5$. Entonces
+$c_0 = 1470 / 3 = 490$ y $c_1 = 5 / 0.02 = 250$. Los valores del modelo son 465, 490 y 515; los residuos,
+5, −10 y 5; la suma de cuadrados, $25 + 100 + 25 = 150$.
+</details>
+
+**Ejercicio 3.** Un pez está en $(300, 360)$ y su último salto fue 40 píxeles **mayor** de lo esperado.
+Predice su próximo salto con $\rho = 0.8488$. ¿Cuál es su incertidumbre, comparada con la de un pez que se
+ve por primera vez?
+
+<details>
+<summary>Mostrar solución</summary>
+
+En $(300, 360)$, $u = w = 0$ y el salto típico es $c_0 = 499.64$. Con memoria:
+$499.64 + 0.8488 \cdot 40 = 499.64 + 33.95 = 533.6$ píxeles, con $\sigma_{x2} = 24.56$. Un pez visto por
+primera vez tendría la predicción 499.6 con $\sigma_x = 53.51$: más del doble de incertidumbre.
+</details>

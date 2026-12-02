@@ -1,7 +1,7 @@
 # Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
 
 - **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
-- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 9 escritas (2026-12-02).
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 10 escritas (2026-12-02).
 - **Fuentes:** el contador de peces de Mel, repositorio público
   <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
   `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
@@ -93,7 +93,7 @@ Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 | 8 | `08-distancia.mdx` | **Transformada de distancia** (euclidiana, chamfer, máscara 5×5 de OpenCV); promedio en tres umbrales; cortes en el borde de la ROI | `campo_distancia` | escrita (falta revisión de Mel) |
 | 9 | `09-persistencia.mdx` | Barrido de niveles: nacimiento y fusión de **cimas**, `razon` y `cima_min` (persistencia topológica); reparto por **crecimiento de regiones**; por qué no `cv2.watershed` (el defecto del prototipo). Animación Manim del «agua que baja» | `cimas_completo`, `repartir` | escrita (falta revisión de Mel) |
 | **Parte 4** | **Del cuadro al video: seguir y contar** | | | |
-| 10 | `10-movimiento.mdx` | Modelo de movimiento: salto polinomial en (x, y), residuo **AR(1)**, incertidumbre que crece con los pasos; ajuste por **mínimos cuadrados** (calibración) y votación de desplazamientos (calibración automática) | `_prediccion`, `perfil.salto`, `calibracion`, `autocalibracion` | pendiente |
+| 10 | `10-movimiento.mdx` | Modelo de movimiento: salto polinomial en (x, y), residuo **AR(1)**, incertidumbre que crece con los pasos; ajuste por **mínimos cuadrados** (calibración) y votación de desplazamientos (calibración automática) | `_prediccion`, `perfil.salto`, `calibracion`, `autocalibracion` | escrita (falta revisión de Mel) |
 | 11 | `11-asociacion.mdx` | **Razón de verosimilitudes** «mismo pez» vs «salió uno y entró otro»; colas pesadas (mezcla de gaussianas); **algoritmo húngaro** con un ejemplo 3×3 a mano | `_puntaje`, `paso` | pendiente |
 | 12 | `12-conteo.mdx` | Pistas nuevas, perdidas y terminadas; confirmación con ≥ 2 vistas; **recuperación de oclusiones**; métricas (error total, error medio por video, compensación) y validación honesta (sobreajuste a FCDataZJU) | `motor`, `oclusiones`, README «Resultados y límites» | pendiente |
 | 13 | `13-practica.mdx` | Práctica: el contador didáctico completo en Python + OpenCV sobre un video de FCDataZJU; comparar con el conteo real; ajustar un parámetro y ver qué cambia | — | pendiente |
@@ -169,6 +169,16 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
   Interactivo `PersistenceDemo` (datos en `datos/persistencia.json`, generados con `--web`; el número de
   islas coincide con OpenCV en todos los niveles) y animación `AguaQueBaja` (40 s, perfiles 1D de juguete;
   sus valores evitan los niveles del barrido, que caen en números pares).
-- Siguiente: lección 10 (modelo de movimiento: salto polinomial, residuo AR(1), mínimos cuadrados,
-  calibración automática). Empieza la Parte 4.
+- **Lección 10 escrita** (2026-12-02). `escena.py` tiene ahora la detección completa (`detectar_video`:
+  mismas cajas que el `Motor` del contador en m21, m22 y m23, 0 cuadros distintos) y la corre en los 26
+  videos de lubina en paralelo (unos 2 min con 4 núcleos; requiere SciPy para el emparejamiento húngaro).
+  Calibración con peces aislados: 2210 pares y 425 ternas, c0 = 499.64, σx = 53.51, ρ = 0.8488,
+  σx2 = 24.56; automática: 372 508 votos, pico (495.0, 15.3), 11 324 pares, c0 = 502.95, ρ = 0.764. Ambas
+  iguales a `python -m fishcounter.calibrar --ver`. El perfil guardado (c0 = 499.31, ρ = 0.832) viene de
+  una versión anterior de la detección: la lección lo dice y las lecciones 11 y 12 usarán los valores
+  guardados. Ejemplo: el pez lento de m4, cuadros 403–405 (residuo −60.2; con memoria el error del
+  siguiente salto baja de −59.6 a −8.6). `Estaticos` guarda ya las celdas reducidas (más rápido; las
+  salidas de las lecciones 1 a 9 no cambian).
+- Siguiente: lección 11 (razón de verosimilitudes, colas pesadas, algoritmo húngaro 3×3 a mano; animación
+  Manim de predicción + asociación en tres cuadros).
 - Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.

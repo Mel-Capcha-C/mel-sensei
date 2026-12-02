@@ -8,7 +8,7 @@ FCDataZJU con --datos o con la variable de entorno FCDATAZJU.
 
 Ejecutar:   python escena.py --datos ruta/a/FCDataZJU
 Figuras:    python escena.py --datos ruta/a/FCDataZJU --figuras carpeta_de_salida --web carpeta_web
-Requiere:   numpy, opencv-python (matplotlib solo para --figuras)
+Requiere:   numpy, opencv-python, scipy (lección 10) y matplotlib (solo para --figuras)
 """
 import argparse
 import json
@@ -598,19 +598,19 @@ class Estaticos:
     """Supresión de objetos estáticos (versión didáctica de Estaticos en segmentacion.py)."""
 
     def __init__(self):
-        self.hist = deque()                               # binarias de los últimos cuadros
+        self.hist = deque()                 # celdas de 4 × 4 oscuras (1) de los últimos cuadros
 
     def persistentes(self, forma):
         """1 donde la celda de 4 × 4 estuvo oscura en QUIETOS_MIN o más de los cuadros guardados."""
         H, W = forma
         if not self.hist:
             return np.zeros(forma, np.uint8)
-        suma = sum((cv2.resize(b * 255, (W // 4, H // 4), interpolation=cv2.INTER_AREA) >= 128).astype(int)
-                   for b in self.hist)
+        suma = sum(self.hist)
         return cv2.resize((suma >= QUIETOS_MIN).astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST)
 
     def guardar(self, binaria):
-        self.hist.append(binaria)
+        H, W = binaria.shape                # se guarda ya reducida: una celda es oscura si lo es la mitad o más
+        self.hist.append((cv2.resize(binaria * 255, (W // 4, H // 4), interpolation=cv2.INTER_AREA) >= 128).astype(int))
         if len(self.hist) > QUIETOS_VENTANA:
             self.hist.popleft()
 
@@ -1143,6 +1143,382 @@ def leccion9(datos, d2, figuras, web):
         print(f"datos para la aplicación de persistencia: {Path(web) / 'persistencia.json'}")
     if figuras:
         figuras_leccion9(figuras, v)
+
+
+# --- Lección 10: el modelo de movimiento ----------------------------------------
+W_T, H_T = 1280, 720               # el seguimiento trabaja con la ROI llevada a 1280 × 720
+FX, FY = W_T / (1280 - ROI_X0 - ROI_DER), H_T / (720 - ROI_Y0 - ROI_INF)
+BORDE = 4.0                        # una caja a menos de esto del borde está cortada (canal_fcdatazju)
+LUBINAS = "MicropterusSalmoides"   # los 26 videos de lubina
+CUADRO_MOV = 403                   # un pez aislado y lento de m4, visible entero en los cuadros 403, 404 y 405
+SALTOS_JUGUETE = [(-0.2, 440.0), (0.0, 500.0), (0.2, 520.0)]   # (u, salto) para el ajuste a mano
+X_CENSURA, X_TOPE = 560, 700       # pares que se usan / x a partir de la cual el salto ya no cambia
+MIN_PARES, MIN_TERNAS = 150, 40
+CELDA = 8                          # px por casilla de la votación
+VUELTAS = 3                        # vueltas de la calibración automática
+# Valores que guarda el perfil pez_lubina (calibrado con una versión anterior de la detección)
+GUARDADO = dict(c0=499.30775610688494, c1=203.193267626779, c2=-264.2565671983073, c3=35.375961377154425,
+                c4=-274.4120955880478, sx=54.26900338485275, sx2=26.727726103499542, rho=0.8321242287064106,
+                my=14.736842105263122, sy=20.288210526315776, sy2=10.761165358327887, rhoy=0.6559375657048443)
+
+
+def detectar_video(ruta):
+    """{cuadro: cajas (n, 4)} en coordenadas del seguimiento: la detección completa de las lecciones 1 a 9."""
+    F, _ = fondo_de_video(ruta)
+    est = Estaticos()
+    cajas = {}
+
+    def cada(k, b, ab, fr, g):
+        n, lab, st, _ = cv2.connectedComponentsWithStats(ab, connectivity=4)
+        per = est.persistentes(b.shape) if est.hist and sum(est.hist).max() >= QUIETOS_MIN else None
+        L = []
+        for i in range(1, n):
+            if st[i, 4] < AREA_MIN:
+                continue
+            r, gr, a, toca = mancha_completa(g, lab, st, i)
+            x0, y0, w, h = (int(v) for v in st[i, :4])
+            if per is not None and per[y0:y0 + h, x0:x0 + w][r > 0].mean() >= QUIETOS_FRACCION:
+                continue                                          # estática
+            piezas = [(0, 0, w, h)]
+            if solidez(r, a) <= SOLIDEZ_LIBRE:
+                _, _, cimas, _, et = separar(gr, toca)
+                if et is not None:
+                    pz = []
+                    for j in range(len(cimas)):
+                        ys, xs = np.nonzero(et == j + 1)
+                        if len(xs):
+                            pz.append((int(xs.min()), int(ys.min()), int(np.ptp(xs)) + 1, int(np.ptp(ys)) + 1))
+                    piezas = pz or piezas
+            for x, y, ww, hh in piezas:
+                x, y = x0 + x, y0 + y
+                L.append([x * FX, y * FY, (x + ww) * FX, (y + hh) * FY])
+        cajas[k] = np.array(L, float).reshape(-1, 4)
+        est.guardar(b)
+
+    recorrer(ruta, F, cada)
+    return cajas
+
+
+def centro(b):
+    return (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+
+
+def desplazamiento(a, b, borde=BORDE):
+    """Salto en x; si una caja está cortada por el borde, se mide con el lado que sí se ve en las dos."""
+    izq, der = a[0] < borde, b[2] > W_T - borde
+    if izq and der:
+        return (b[0] + b[2] - a[0] - a[2]) / 2
+    if izq:
+        return b[2] - a[2]
+    if der:
+        return b[0] - a[0]
+    return (b[0] + b[2] - a[0] - a[2]) / 2
+
+
+def variables(x, y):
+    """(u, w): posición centrada y escalada; x se topa en X_TOPE."""
+    return np.clip(x, 0, X_TOPE) / 1000 - 0.3, np.asarray(y) / 720 - 0.5
+
+
+def salto(c, x, y):
+    u, w = variables(x, y)
+    return c["c0"] + c["c1"] * u + c["c2"] * u * u + c["c3"] * w + c["c4"] * w * w
+
+
+def mad(v):
+    """Desviación robusta: 1.4826 · mediana de |v − mediana(v)| (vale σ si v es normal)."""
+    return float(1.4826 * np.median(np.abs(v - np.median(v))))
+
+
+def _siguiente(c, k, i, ventana=110, aislado=160):
+    A = c[k]
+    p = A[i]
+    y = centro(p)[1]
+    if any(j != i and abs(centro(A[j])[1] - y) < aislado for j in range(len(A))):
+        return None                                  # otro pez a menos de 160 px en vertical
+    q = [j for j, b in enumerate(c.get(k + 1, [])) if abs(centro(b)[1] - y) < ventana and b[0] > p[0] + 50]
+    return q[0] if len(q) == 1 else None             # un solo candidato delante, a la misma altura
+
+
+def aislados(secuencias):
+    """Pares y ternas de un pez solo en su franja del canal (como calibracion.py del contador)."""
+    pares, ternas = [], []
+    for c in secuencias:
+        for k in sorted(c):
+            for i in range(len(c[k])):
+                j = _siguiente(c, k, i)
+                if j is None or c[k + 1][j][2] > W_T - BORDE or c[k][i][0] < BORDE:
+                    continue
+                pares.append((c[k][i], c[k + 1][j]))
+                n = _siguiente(c, k + 1, j)
+                if n is not None and c[k + 2][n][2] <= W_T - BORDE:
+                    ternas.append((c[k][i], c[k + 1][j], c[k + 2][n]))
+    return pares, ternas
+
+
+def ajustar(pares, ternas, info=None):
+    """Mínimos cuadrados robustos del salto y AR(1) del residuo (ajustar() de calibracion.py)."""
+    if len(pares) < MIN_PARES or len(ternas) < MIN_TERNAS:
+        raise ValueError(f"{len(pares)} pares y {len(ternas)} ternas: hacen falta {MIN_PARES} y {MIN_TERNAS}")
+    P = [(a, b) for a, b in pares if centro(a)[0] < X_CENSURA]
+    dx = np.array([desplazamiento(a, b) for a, b in P])
+    cxy = np.array([centro(a) for a, _ in P])
+    u, w = variables(cxy[:, 0], cxy[:, 1])
+    A = np.stack([np.ones_like(u), u, u * u, w, w * w], 1)
+    ok = np.ones(len(dx), bool)
+    vueltas = []
+    for _ in range(4):
+        coef = np.linalg.lstsq(A[ok], dx[ok], rcond=None)[0]
+        r = dx - A @ coef
+        sx = float(1.4826 * np.median(np.abs(r[ok])))
+        vueltas.append((int(ok.sum()), coef.copy(), sx))
+        ok = np.abs(r) < 3.5 * sx
+    c = dict(zip(("c0", "c1", "c2", "c3", "c4"), map(float, coef)))
+    dy = np.array([centro(b)[1] - centro(a)[1] for a, b in P])
+    my, sy = float(np.median(dy)), mad(dy)
+
+    def ex(a, b):
+        return desplazamiento(a, b) - salto(c, *centro(a))
+
+    def ey(a, b):
+        return centro(b)[1] - centro(a)[1] - my
+
+    r1 = np.array([ex(a, b) for a, b, _ in ternas])
+    r2 = np.array([ex(b, d) for _, b, d in ternas])
+    g1 = np.array([ey(a, b) for a, b, _ in ternas])
+    g2 = np.array([ey(b, d) for _, b, d in ternas])
+    k = (np.abs(r1) < 4 * sx) & (np.abs(r2) < 4 * sx)
+    rho = float(np.clip((r1[k] @ r2[k]) / (r1[k] @ r1[k]), 0, 1))
+    rhoy = float(np.clip((g1[k] @ g2[k]) / (g1[k] @ g1[k]), 0, 1))
+    v = dict(c, sx=sx, sx2=float(1.4826 * np.median(np.abs(r2[k] - rho * r1[k]))), rho=rho,
+             my=my, sy=sy, sy2=float(1.4826 * np.median(np.abs(g2[k] - rhoy * g1[k]))), rhoy=rhoy)
+    if info is not None:
+        info.update(P=P, dx=dx, cxy=cxy, ok=ok, vueltas=vueltas, dy=dy, r1=r1, r2=r2, g1=g1, g2=g2, k=k)
+    return v
+
+
+def prediccion(v, x, y, pasos, rx=None, ry=None):
+    """(dx, dy, σx, σy) tras `pasos` cuadros, como _prediccion del contador (tracking.py)."""
+    dx = dy = 0.0
+    con = rx is not None
+    for i in range(1, pasos + 1):                    # el residuo se olvida un factor ρ en cada paso
+        dx += salto(v, x + dx, y + dy) + (v["rho"] ** i * rx if con else 0.0)
+        dy += v["my"] + (v["rhoy"] ** i * ry if con else 0.0)
+    s = pasos ** 0.75
+    return float(dx), float(dy), (v["sx2"] if con else v["sx"]) * s, (v["sy2"] if con else v["sy"]) * s
+
+
+def _centros(c):
+    return np.stack(((c[:, 0] + c[:, 2]) / 2, (c[:, 1] + c[:, 3]) / 2), 1)
+
+
+def votar(secuencias):
+    """Cada pareja de detecciones de cuadros seguidos vota por su desplazamiento (autocalibracion.py)."""
+    nx, ny = 2 * W_T // CELDA + 1, 2 * H_T // CELDA + 1
+    hist = np.zeros((ny, nx), np.float32)
+    todos = []
+    for c in secuencias:
+        for k, A in c.items():
+            B = c.get(k + 1)
+            if B is None or not len(A) or not len(B):
+                continue
+            d = (_centros(B)[None] - _centros(A)[:, None]).reshape(-1, 2)
+            todos.append(d)
+            ix = np.clip(((d[:, 0] + W_T) / CELDA).astype(int), 0, nx - 1)
+            iy = np.clip(((d[:, 1] + H_T) / CELDA).astype(int), 0, ny - 1)
+            np.add.at(hist, (iy, ix), 1)
+    crudo = hist.copy()
+    hist = cv2.GaussianBlur(hist, (0, 0), 1.5)
+    iy, ix = np.unravel_index(int(np.argmax(hist)), hist.shape)
+    pico = (ix * CELDA - W_T + CELDA / 2, iy * CELDA - H_T + CELDA / 2)
+    d = np.concatenate(todos)
+    radio = max(40.0, .3 * float(np.hypot(*pico)))
+    cerca = d[np.hypot(d[:, 0] - pico[0], d[:, 1] - pico[1]) < radio]
+    dx, dy = float(np.median(cerca[:, 0])), float(np.median(cerca[:, 1]))
+    sx = 1.4826 * float(np.median(np.abs(cerca[:, 0] - dx)))
+    sy = 1.4826 * float(np.median(np.abs(cerca[:, 1] - dy)))
+    return dict(dx=dx, dy=dy, sx=sx, sy=sy, votos=len(d), cerca=len(cerca), pico=pico, radio=radio, hist=crudo)
+
+
+def emparejar(secuencias, pred, sx, sy, puerta=4.0, margen=4.0):
+    """Cada detección con la del cuadro siguiente más cercana a la predicción (asignación húngara),
+    sin los casos dudosos. Devuelve (pares, ternas, largos de los recorridos)."""
+    from scipy.optimize import linear_sum_assignment      # la lección 11 explica este algoritmo
+    pares, ternas, largos = [], [], []
+    for c in secuencias:
+        sig = {}
+        for k, A in c.items():
+            B = c.get(k + 1)
+            if B is None or not len(A) or not len(B):
+                continue
+            pdx, pdy = pred(A)
+            ca, cb = _centros(A), _centros(B)
+            ex = (cb[None, :, 0] - ca[:, None, 0] - pdx[:, None]) / sx
+            ey = (cb[None, :, 1] - ca[:, None, 1] - pdy[:, None]) / sy
+            D = ex ** 2 + ey ** 2
+            for i, j in zip(*linear_sum_assignment(np.minimum(D, 1e6))):
+                if D[i, j] >= puerta ** 2:
+                    continue
+                otros = np.concatenate((np.delete(D[i], j), np.delete(D[:, j], i)))
+                if len(otros) and otros.min() < D[i, j] + margen:
+                    continue                                       # dudoso
+                sig[(k, int(i))] = int(j)
+                pares.append((A[i], B[j]))
+        llegan = {(k + 1, j) for (k, _), j in sig.items()}
+        for (k, i), j in sig.items():
+            j2 = sig.get((k + 1, j))
+            if j2 is not None:
+                ternas.append((c[k][i], c[k + 1][j], c[k + 2][j2]))
+            if (k, i) not in llegan:
+                n, kk, ii = 1, k, i
+                while (kk, ii) in sig:
+                    ii, kk, n = sig[(kk, ii)], kk + 1, n + 1
+                largos.append(n)
+    return pares, ternas, largos
+
+
+def autocalibrar(secuencias, voto):
+    """Votación + emparejamiento guiado + ajuste, tres vueltas (autocalibrar() del contador)."""
+    if voto["dx"] <= 0 or abs(voto["dy"]) > abs(voto["dx"]):
+        raise ValueError("los peces no avanzan de izquierda a derecha")
+
+    def constante(A):
+        return np.full(len(A), voto["dx"]), np.full(len(A), voto["dy"])
+    pred, sx, sy = constante, max(1.5 * voto["sx"], 15.0), max(1.5 * voto["sy"], 10.0)
+    historia = []
+    for _ in range(VUELTAS):
+        pares, ternas, largos = emparejar(secuencias, pred, sx, sy)
+        v = ajustar(pares, ternas)
+        rejilla = [salto(v, x, y) for x in range(0, 701, 50) for y in range(0, H_T + 1, 40)]
+        if not (min(rejilla) > .4 * v["c0"] and max(rejilla) < 2.5 * v["c0"]):
+            raise ValueError("el salto ajustado no es razonable en todo el canal")
+        historia.append((len(pares), len(ternas), v))
+
+        def pred(A, v=v):
+            c = _centros(A)
+            return np.array([salto(v, x, y) for x, y in c]), np.full(len(A), v["my"])
+        sx, sy = max(v["sx"], 8.0), max(v["sy"], 6.0)
+    largos = [n for n in largos if n >= 2]
+    return v, historia, float(np.mean(largos)), len(largos)
+
+
+def leccion10(datos, figuras):
+    titulo("Lección 10: coordenadas del seguimiento")
+    print(f"ROI {1280 - ROI_X0 - ROI_DER} × {720 - ROI_Y0 - ROI_INF} → 1280 × 720: fx = {FX:.4f}, fy = {FY:.4f}")
+    rutas = sorted((Path(datos) / LUBINAS).glob("*/videos/*.mp4"), key=lambda r: int(r.stem[1:]))
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor() as ex:                     # unos 2 minutos con 4 núcleos
+        dets = dict(zip((r.stem for r in rutas), ex.map(detectar_video, rutas)))
+    m4 = dets["m4"]
+    print(f"{len(rutas)} videos de lubina; m4: {sum(len(c) for c in m4.values())} detecciones para 200 peces")
+
+    titulo("Lección 10: un pez aislado de m4")
+    pz, tz = aislados([m4])
+    tri = next(t for t in tz if any(np.allclose(t[0], x) for x in m4[CUADRO_MOV]))
+    a, b, d = tri
+    for k, q in zip(range(CUADRO_MOV, CUADRO_MOV + 3), tri):
+        print(f"  cuadro {k}: caja ({q[0]:.1f}, {q[1]:.1f}) – ({q[2]:.1f}, {q[3]:.1f}); centro ({centro(q)[0]:.1f}, {centro(q)[1]:.1f})")
+    d1, d2 = desplazamiento(a, b), desplazamiento(b, d)
+    e1, e2 = centro(b)[1] - centro(a)[1], centro(d)[1] - centro(b)[1]
+    print(f"  saltos en x: {d1:.1f} y {d2:.1f}; en y: {e1:.1f} y {e2:.1f}")
+    print(f"  m4: {len(pz)} pares y {len(tz)} ternas de peces aislados")
+
+    titulo("Lección 10: mínimos cuadrados a mano (recta con tres puntos)")
+    uu = np.array([p[0] for p in SALTOS_JUGUETE]); yy = np.array([p[1] for p in SALTOS_JUGUETE])
+    Aj = np.stack([np.ones_like(uu), uu], 1)
+    print(f"  AᵀA = {(Aj.T @ Aj).round(4).tolist()}, Aᵀd = {(Aj.T @ yy).round(4).tolist()}")
+    cj = np.linalg.solve(Aj.T @ Aj, Aj.T @ yy)
+    print(f"  c0 = {cj[0]:.4f}, c1 = {cj[1]:.4f}; residuos {(yy - Aj @ cj).round(4).tolist()}; "
+          f"suma de cuadrados {float(((yy - Aj @ cj) ** 2).sum()):.4f}")
+
+    titulo("Lección 10: el salto en los 26 videos (peces aislados)")
+    pares, ternas = aislados(list(dets.values()))
+    info = {}
+    v = ajustar(pares, ternas, info)
+    print(f"{len(pares)} pares y {len(ternas)} ternas; con x < {X_CENSURA}: {len(info['P'])} pares")
+    for n, coef, sx in info["vueltas"]:
+        print(f"  vuelta: {n} pares, c = {np.round(coef, 2).tolist()}, σ (MAD) = {sx:.2f}")
+    print(f"  fuera al final: {int((~info['ok']).sum())} pares con |r| ≥ 3.5 σ")
+    print("  " + ", ".join(f"{k} = {v[k]:.4f}" for k in ("c0", "c1", "c2", "c3", "c4", "sx")))
+    for x, y in ((0, 360), (300, 360), (560, 360), (300, 60), (300, 660), (900, 360)):
+        print(f"  salto({x}, {y}) = {salto(v, x, y):.1f}")
+    wmax = -v["c3"] / (2 * v["c4"])
+    print(f"  máximo en y: w = {wmax:.4f} → y = {(wmax + .5) * 720:.1f}")
+    r_eje = salto(v, *centro(a))
+    for nombre, q in ((CUADRO_MOV, a), (CUADRO_MOV + 1, b)):
+        (xq, yq), = [centro(q)]
+        u, w = variables(xq, yq)
+        print(f"  salto en el centro del cuadro {nombre}: u = {float(u):.4f}, w = {float(w):.4f}; términos "
+              f"{v['c0']:.2f}, {v['c1'] * u:.2f}, {v['c2'] * u * u:.2f}, {v['c3'] * w:.2f}, {v['c4'] * w * w:.2f} "
+              f"→ {salto(v, xq, yq):.2f}")
+    print(f"  pez de m4: salto esperado en ({centro(a)[0]:.1f}, {centro(a)[1]:.1f}) = {r_eje:.1f}; medido {d1:.1f}; "
+          f"residuo {d1 - r_eje:.1f}")
+    print(f"  desvío vertical: mediana my = {v['my']:.2f}, σ = {v['sy']:.2f}")
+
+    titulo("Lección 10: la memoria del residuo, AR(1)")
+    k = info["k"]
+    print(f"  ternas útiles (|r| < 4σ en los dos saltos): {int(k.sum())} de {len(k)}")
+    print(f"  Σ r1·r2 = {float(info['r1'][k] @ info['r2'][k]):.1f}, Σ r1² = {float(info['r1'][k] @ info['r1'][k]):.1f}"
+          f" → ρ = {v['rho']:.4f}")
+    print(f"  σ del segundo salto: sin memoria {v['sx']:.2f}, con memoria {v['sx2']:.2f}")
+    print(f"  vertical: ρy = {v['rhoy']:.4f}, σy = {v['sy']:.2f} → {v['sy2']:.2f}")
+    print(f"  correlación de r1 y r2: {np.corrcoef(info['r1'][k], info['r2'][k])[0, 1]:.3f}")
+
+    titulo("Lección 10: predecir al pez de m4")
+    (x1, y1), (x2, y2), (x3, y3) = centro(a), centro(b), centro(d)
+    p1 = prediccion(v, x1, y1, 1)
+    print(f"  {CUADRO_MOV} → {CUADRO_MOV + 1} sin velocidad conocida: dx = {p1[0]:.1f} ± {p1[2]:.1f}, dy = {p1[1]:.1f} ± {p1[3]:.1f}; "
+          f"medido {d1:.1f}, {e1:.1f}")
+    rx = float(np.clip(d1 - salto(v, x1, y1), -3 * v["sx"], 3 * v["sx"]))
+    ry = float(np.clip(e1 - v["my"], -3 * v["sy"], 3 * v["sy"]))
+    print(f"  residuos medidos: rx = {rx:.1f}, ry = {ry:.1f}")
+    p2 = prediccion(v, x2, y2, 1, rx, ry)
+    print(f"  {CUADRO_MOV + 1} → {CUADRO_MOV + 2} con memoria: salto({x2:.1f}, {y2:.1f}) = {salto(v, x2, y2):.1f} + ρ·rx = {v['rho'] * rx:.1f} "
+          f"→ dx = {p2[0]:.1f} ± {p2[2]:.1f}; dy = {v['my']:.1f} + {v['rhoy'] * ry:.1f} = {p2[1]:.1f} ± {p2[3]:.1f}; "
+          f"medido {d2:.1f}, {e2:.1f}")
+    p0 = prediccion(v, x2, y2, 1)
+    print(f"  {CUADRO_MOV + 1} → {CUADRO_MOV + 2} sin memoria: dx = {p0[0]:.1f} ± {p0[2]:.1f} (error {d2 - p0[0]:.1f} contra {d2 - p2[0]:.1f})")
+    p3 = prediccion(v, x1, y1, 2)
+    print(f"  {CUADRO_MOV} → {CUADRO_MOV + 2} en dos pasos, sin memoria: dx = {p3[0]:.1f} ± {p3[2]:.1f} (2^0.75 = {2 ** .75:.3f}); "
+          f"medido {x3 - x1:.1f}")
+    # En todo el conjunto: error del segundo salto con y sin memoria
+    e_sin = info["r2"][k]
+    e_con = info["r2"][k] - v["rho"] * info["r1"][k]
+    print(f"  ternas: error medio absoluto del 2.º salto: sin memoria {np.mean(np.abs(e_sin)):.1f}, "
+          f"con memoria {np.mean(np.abs(e_con)):.1f}")
+
+    print(f"  ry = {ry:.2f}; ρy · ry = {v['rhoy'] * ry:.2f}; a {abs(x3 - x1 - p3[0]) / p3[2]:.2f} σ en dos pasos; "
+          f"salto({x1:.1f}, {y1:.1f}) lleva a x = {x1 + salto(v, x1, y1):.1f}")
+
+    titulo("Lección 10: ejercicios")
+    print(f"  salto(600, 360) = {salto(v, 600, 360):.1f} (censura)")
+    uu = np.array([-0.1, 0.0, 0.1]); yy = np.array([470.0, 480.0, 520.0])
+    Aj = np.stack([np.ones_like(uu), uu], 1)
+    cj = np.linalg.solve(Aj.T @ Aj, Aj.T @ yy)
+    print(f"  ejercicio 2: AᵀA = {(Aj.T @ Aj).round(4).tolist()}, Aᵀd = {(Aj.T @ yy).round(4).tolist()} → "
+          f"c0 = {cj[0]:.2f}, c1 = {cj[1]:.2f}; modelo {(Aj @ cj).round(2).tolist()}; "
+          f"suma de cuadrados {float(((yy - Aj @ cj) ** 2).sum()):.2f}")
+    print(f"  ejercicio 3: {v['c0']:.2f} + ρ·40 = {v['c0']:.2f} + {v['rho'] * 40:.2f} = {v['c0'] + v['rho'] * 40:.2f}")
+    print(f"  pregunta: 0.85 · (−60) = {0.85 * -60:.1f}")
+
+    titulo("Lección 10: calibración automática (votación)")
+    voto = votar(list(dets.values()))
+    print(f"  {voto['votos']} votos; pico de la votación en ({voto['pico'][0]:.0f}, {voto['pico'][1]:.0f}); "
+          f"{voto['cerca']} votos a menos de {voto['radio']:.1f} px → mediana ({voto['dx']:.1f}, {voto['dy']:.1f}), "
+          f"dispersión ({voto['sx']:.1f}, {voto['sy']:.1f})")
+    print(f"  en la imagen: {voto['dx'] / FX:.0f} px por cuadro")
+    va, hist_a, vistas, cadenas = autocalibrar(list(dets.values()), voto)
+    for i, (n, t, vv) in enumerate(hist_a, 1):
+        print(f"  vuelta {i}: {n} pares, {t} ternas; c0 = {vv['c0']:.1f}, σ = {vv['sx']:.1f}, ρ = {vv['rho']:.3f}")
+    print(f"  vistas por pez: {vistas:.2f} en {cadenas} recorridos")
+    print(f"  {'':5} {'guardado':>9} {'aislados':>9} {'automática':>10}")
+    for q in ("c0", "c1", "c2", "c3", "c4", "sx", "sx2", "rho", "my", "sy", "sy2", "rhoy"):
+        print(f"  {q:5} {GUARDADO[q]:9.4f} {v[q]:9.4f} {va[q]:10.4f}")
+    if figuras:
+        cap = cv2.VideoCapture(str(Path(datos) / VIDEO))
+        cuadros = [recorte(leer_cuadro(cap, CUADRO_MOV + i)) for i in range(3)]
+        figuras_leccion10(figuras, cuadros, tri, v, info, voto, (p1, p2, p0, rx, ry))
+    return dict(v=v, va=va)
 
 
 # --- Figuras -----------------------------------------------------------------
@@ -1716,6 +2092,137 @@ def figuras_leccion9(carpeta, v):
     print(f"\nFiguras de la lección 9 guardadas en {carpeta}")
 
 
+def figuras_leccion10(carpeta, cuadros, tri, v, info, voto, preds):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Ellipse, Rectangle
+    estilo(plt)
+    carpeta = Path(carpeta)
+    ROJO, VERDE = "#b83a25", "#1f7a4d"
+    colores = [ACENTO, ORO, ROJO]
+    comp = np.minimum.reduce([cv2.cvtColor(c, cv2.COLOR_BGR2GRAY) for c in cuadros])
+    a_img = lambda x, y: (x / FX, y / FY)                      # seguimiento → píxeles de la ROI
+
+    # 1) Tres vistas del mismo pez (mínimo de los tres cuadros: el pez aparece tres veces)
+    fig, ax = plt.subplots(figsize=(9.6, 5.6))
+    ax.imshow(comp, cmap="gray", vmin=0, vmax=255)
+    cs = [centro(q) for q in tri]
+    for i, (q, col) in enumerate(zip(tri, colores)):
+        x0, y0 = a_img(q[0], q[1])
+        x1, y1 = a_img(q[2], q[3])
+        ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, ec=col, lw=2.2))
+        ax.text(x0, y0 - 8, f"cuadro {CUADRO_MOV + i}", color=col, fontsize=10.5, fontweight="bold")
+        ax.plot(*a_img(*cs[i]), "o", ms=6, color=col, mec="white", mew=1.2)
+    for i in range(2):
+        p, q = a_img(*cs[i]), a_img(*cs[i + 1])
+        ax.annotate("", xy=q, xytext=p, arrowprops=dict(arrowstyle="-|>", color=TINTA, lw=1.6))
+        d = desplazamiento(tri[i], tri[i + 1])
+        ax.text((p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + 30, f"{d:.1f} px", ha="center", fontsize=11, color=TINTA,
+                bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=LINEA))
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_title(f"m4: el mínimo de los cuadros {CUADRO_MOV}, {CUADRO_MOV + 1} y {CUADRO_MOV + 2} "
+                 "(saltos en coordenadas 1280 × 720)", fontsize=10.5, color=TINTA)
+    fig.tight_layout()
+    fig.savefig(carpeta / "tres-vistas-m4.png")
+    plt.close(fig)
+
+    # 2) El salto según x y según y
+    dx, cxy, ok = info["dx"], info["cxy"], info["ok"]
+    fig, axs = plt.subplots(1, 2, figsize=(11, 4.2))
+    ax = axs[0]
+    ax.scatter(cxy[ok, 0], dx[ok], s=5, color="#9aa0b4", alpha=0.6, lw=0, label="pares aislados")
+    ax.scatter(cxy[~ok, 0], dx[~ok], s=18, marker="x", color=ROJO, lw=1.2, label="descartados (|r| ≥ 3.5 σ)")
+    xs = np.linspace(0, X_CENSURA, 200)
+    for y, col, nombre in ((60, ORO, "arriba"), (400, ACENTO, "centro"), (660, VERDE, "abajo")):
+        ax.plot(xs, salto(v, xs, y), color=col, lw=2.2, label=f"modelo, y = {y} ({nombre})")
+    ax.set_xlabel("x del pez en el primer cuadro (px)")
+    ax.set_ylabel("salto en x (px por cuadro)")
+    ax.set_ylim(200, 800)
+    ax.legend(fontsize=8.5, loc="upper left", ncol=2, framealpha=0.95, edgecolor=LINEA)
+    ax = axs[1]
+    u, w = variables(cxy[:, 0], cxy[:, 1])
+    parcial = dx - v["c1"] * u - v["c2"] * u * u          # el efecto de x ya descontado
+    ax.scatter(cxy[ok, 1], parcial[ok], s=5, color="#9aa0b4", alpha=0.6, lw=0)
+    ys = np.linspace(0, 720, 200)
+    _, ww = variables(0, ys)
+    ax.plot(ys, v["c0"] + v["c3"] * ww + v["c4"] * ww * ww, color=ACENTO, lw=2.2)
+    ym = (-v["c3"] / (2 * v["c4"]) + .5) * 720
+    ax.axvline(ym, color=SUAVE, ls=":", lw=1.2)
+    ax.text(ym + 8, 770, f"máximo: y = {ym:.0f}", fontsize=9, color=SUAVE, va="top")
+    ax.set_xlabel("y del pez (px): 0 arriba, 720 abajo")
+    ax.set_ylabel("salto sin el efecto de x (px)")
+    ax.set_ylim(200, 800)
+    fig.tight_layout()
+    fig.savefig(carpeta / "salto-xy.png")
+    plt.close(fig)
+
+    # 3) La memoria: residuo del segundo salto contra el del primero
+    k = info["k"]
+    r1, r2 = info["r1"][k], info["r2"][k]
+    fig, ax = plt.subplots(figsize=(5.8, 5.2))
+    ax.scatter(r1, r2, s=9, color="#9aa0b4", alpha=0.75, lw=0)
+    t = np.array([-200, 200])
+    ax.plot(t, v["rho"] * t, color=ACENTO, lw=2.2, label=f"r₂ = ρ · r₁, ρ = {v['rho']:.3f}")
+    ax.plot(t, t, color=SUAVE, lw=1, ls="--", label="r₂ = r₁")
+    p1, p2, p0, rx, ry = preds
+    ax.plot(rx, desplazamiento(tri[1], tri[2]) - salto(v, *centro(tri[1])), "o", ms=9, color=ROJO, mec="white",
+            label=f"el pez del cuadro {CUADRO_MOV}")
+    ax.axhline(0, color=LINEA, lw=0.8)
+    ax.axvline(0, color=LINEA, lw=0.8)
+    ax.set_xlim(-200, 200)
+    ax.set_ylim(-200, 200)
+    ax.set_aspect("equal")
+    ax.set_xlabel("residuo del primer salto r₁ (px)")
+    ax.set_ylabel("residuo del segundo salto r₂ (px)")
+    ax.legend(fontsize=9, frameon=False, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(carpeta / "memoria-ar1.png")
+    plt.close(fig)
+
+    # 4) La predicción del tercer cuadro, sin memoria y con memoria (elipses de 2 σ)
+    x2, y2 = centro(tri[1])
+    x3, y3 = centro(tri[2])
+    fig, ax = plt.subplots(figsize=(8.4, 5.0))
+    ax.imshow(comp, cmap="gray", vmin=0, vmax=255)
+    for p, col, nombre in ((p0, ORO, "sin memoria"), (p2, ACENTO, "con memoria")):
+        cx, cy = a_img(x2 + p[0], y2 + p[1])
+        ax.add_patch(Ellipse((cx, cy), 4 * p[2] / FX, 4 * p[3] / FY, fill=False, ec=col, lw=2.2))
+        ax.plot(cx, cy, "+", ms=12, mew=2.2, color=col, label=f"predicción {nombre}: ± {p[2]:.1f} px")
+    ax.plot(*a_img(x2, y2), "o", ms=7, color=ORO, mec="white", mew=1.2)
+    ax.plot(*a_img(x3, y3), "o", ms=8, color=ROJO, mec="white", mew=1.2, label=f"dónde estaba en el cuadro {CUADRO_MOV + 2}")
+    xa, ya = a_img(x2, y2)
+    ax.set_xlim(xa - 90, comp.shape[1] + 80)              # la elipse puede salir de la imagen
+    ax.set_ylim(ya + 230, ya - 190)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.legend(fontsize=9.5, loc="lower left", framealpha=0.95)
+    ax.set_title(f"desde el cuadro {CUADRO_MOV + 1}: elipses de 2 σ", fontsize=10.5, color=TINTA)
+    fig.tight_layout()
+    fig.savefig(carpeta / "prediccion-m4.png")
+    plt.close(fig)
+
+    # 5) La votación de desplazamientos
+    h = voto["hist"]
+    fig, axs = plt.subplots(1, 2, figsize=(11, 4.2), gridspec_kw=dict(width_ratios=[1.6, 1]))
+    ext = (-W_T, W_T + CELDA, H_T + CELDA, -H_T)
+    for ax, (x0, x1, y0, y1) in zip(axs, ((-W_T, W_T, -H_T, H_T), (200, 800, -150, 150))):
+        ax.imshow(np.log1p(h), cmap="Blues", extent=ext, aspect="equal", interpolation="nearest")
+        ax.set_xlim(x0, x1)
+        ax.set_ylim(y1, y0)
+        ax.plot(voto["dx"], voto["dy"], "+", ms=14, mew=2.2, color=ROJO)
+        ax.set_xlabel("desplazamiento en x (px)")
+        ax.set_ylabel("desplazamiento en y (px)")
+    axs[0].add_patch(Rectangle((200, -150), 600, 300, fill=False, ec=ROJO, lw=1.2, ls="--"))
+    axs[0].set_title(f"{voto['votos']} votos (escala logarítmica)", fontsize=10.5, color=TINTA)
+    axs[1].set_title(f"pico: ({voto['dx']:.1f}, {voto['dy']:.1f})", fontsize=10.5, color=TINTA)
+    fig.tight_layout()
+    fig.savefig(carpeta / "votos.png")
+    plt.close(fig)
+    print(f"\nFiguras de la lección 10 guardadas en {carpeta}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", default=os.environ.get("FCDATAZJU", "FCDataZJU"),
@@ -1739,6 +2246,7 @@ def main():
     leccion7(args.datos, d2, d3, d5, args.figuras)
     leccion8(args.datos, d2, args.figuras)
     leccion9(args.datos, d2, args.figuras, args.web)
+    leccion10(args.datos, args.figuras)
 
 
 if __name__ == "__main__":
