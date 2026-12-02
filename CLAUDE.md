@@ -65,6 +65,7 @@ rutas relativas sin `/` inicial (`videos/x.mp4`). KaTeX está fijado a la versi�
 | `<BeliefHistogram kind="pred\|bel" x="x₂" values={[…]} highlight ymax doors caption />` | histograma con valor al pasar el cursor |
 | `<NormalDemo />` · `<EllipseLab />` | aplicaciones de la normal y de gaussianas 2D / Y = AX |
 | `<BayesCorridorDemo />` · `<DynamicBayesNet />` | aplicación del corredor y red bayesiana dinámica |
+| `<ThresholdLab src="cursos/<curso>/datos/x.png" value otsu alt caption />` | umbral sobre una imagen real en gris (`public/`), con histograma y conteo de manchas |
 
 Ejercicios con solución oculta: `<details><summary>Mostrar solución</summary> … </details>`.
 

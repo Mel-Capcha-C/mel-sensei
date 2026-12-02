@@ -7,7 +7,7 @@ licencia CC BY 4.0. No se incluye: descarga FCDataZJU.zip, descomprímelo e indi
 FCDataZJU con --datos o con la variable de entorno FCDATAZJU.
 
 Ejecutar:   python escena.py --datos ruta/a/FCDataZJU
-Figuras:    python escena.py --datos ruta/a/FCDataZJU --figuras carpeta_de_salida
+Figuras:    python escena.py --datos ruta/a/FCDataZJU --figuras carpeta_de_salida --web carpeta_web
 Requiere:   numpy, opencv-python (matplotlib solo para --figuras)
 """
 import argparse
@@ -341,6 +341,96 @@ def leccion3(d2, roi, F, figuras):
     return dict(suave=s)
 
 
+# --- Lección 4: umbralización -------------------------------------------------
+VACIO = 100                       # un cuadro sin peces (las etiquetas de m4 empiezan en el 208)
+
+
+def preprocesar(gris_roi, F, factor=1.0):
+    """Campo plano + suavizado, con la luz multiplicada por `factor` (simula otra exposición)."""
+    plano, _ = campo_plano(gris_roi.astype(np.float32) * factor, F)
+    return cv2.GaussianBlur(plano, (GAUSS, GAUSS), 0)
+
+
+def otsu(hist):
+    """Umbral de Otsu: el t que maximiza ω₀ω₁(μ₀ − μ₁)², con la clase 0 = niveles ≤ t (como OpenCV)."""
+    p = hist / hist.sum()
+    v = np.arange(len(hist))
+    w0 = np.cumsum(p)
+    m0 = np.cumsum(p * v)
+    mt = m0[-1]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        sb = (mt * w0 - m0) ** 2 / (w0 * (1 - w0))        # = ω₀ω₁(μ₀ − μ₁)²
+    sb = np.nan_to_num(sb)
+    return int(np.argmax(sb)), sb
+
+
+def leccion4(cap, d, d2, d3, figuras, web):
+    s, F = d3["suave"], d2["F"]
+    titulo("Lección 4: el umbral del contador")
+    b_cv = cv2.threshold(s, UMBRAL - 1, 1, cv2.THRESH_BINARY_INV)[1]
+    print(f"cv2.threshold(s, {UMBRAL - 1}, 1, THRESH_BINARY_INV) == (s < {UMBRAL}): {np.array_equal(b_cv, s < UMBRAL)}")
+    h = np.bincount(s.ravel(), minlength=256)
+    fondo = ~(recorte(d["gris"]) < F - 40)
+    print(f"fondo tras campo plano y suavizado: media {s[fondo].mean():.1f}  desviación {s[fondo].std():.2f}  "
+          f"mínimo {s[fondo].min()}  → 146 está {(s[fondo].mean() - UMBRAL) / s[fondo].std():.0f} desviaciones por debajo")
+    print(f"moda {int(np.argmax(h))}; píxeles con 140 ≤ g < 190: {int(h[140:190].sum()):,}")
+    print(f"el píxel más oscuro de la ROI vale {s.min()}")
+
+    titulo("Lección 4: barrido del umbral")
+    filas = []
+    for t in list(range(90, 200, 10)) + [UMBRAL]:
+        a = manchas(s < t)
+        filas.append((t, int((s < t).sum()), len(a), int((a < 10).sum()), sorted(a[a >= 300].tolist())))
+    for t, n, m, c, peces in sorted(filas):
+        print(f"T = {t:3}: bajo T {n:6,}  manchas {m:3}  (< 10 px: {c:2})  peces ≥ 300 px: {peces}")
+
+    titulo("Lección 4: Otsu")
+    t_cv, _ = cv2.threshold(s, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    t_np, sb = otsu(h)
+    print(f"Otsu (OpenCV) en el cuadro 300 = {t_cv:.0f}; propio = {t_np}  → pez si g ≤ {t_np}, es decir g < {t_np + 1}")
+    w0 = h[:t_np + 1].sum() / h.sum()
+    print(f"  clase oscura: {h[:t_np + 1].sum():,} px (ω₀ = {w0:.4f}), μ₀ = {(np.arange(t_np + 1) * h[:t_np + 1]).sum() / h[:t_np + 1].sum():.1f}; "
+          f"clara: μ₁ = {(np.arange(t_np + 1, 256) * h[t_np + 1:]).sum() / h[t_np + 1:].sum():.1f}")
+    vac = preprocesar(recorte(cv2.cvtColor(leer_cuadro(cap, VACIO), cv2.COLOR_BGR2GRAY)), F)
+    t_v, _ = cv2.threshold(vac, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    print(f"cuadro {VACIO} (vacío): mínimo {vac.min()}  bajo {UMBRAL}: {(vac < UMBRAL).sum()}  "
+          f"Otsu = {t_v:.0f} → «pez» {(vac <= t_v).sum():,} px ({(vac <= t_v).mean():.1%}), "
+          f"{len(manchas(vac <= t_v)):,} manchas")
+
+    titulo("Lección 4: si cambia la exposición")
+    roi = recorte(d["gris"])
+    for f in (1.0, 0.9, 0.8, 0.75, 0.7):
+        e = preprocesar(roi, F, f)
+        a = manchas(e < UMBRAL)
+        print(f"luz × {f:.2f}: fondo (moda) {int(np.argmax(np.bincount(e.ravel()))):3}  bajo {UMBRAL}: "
+              f"{(e < UMBRAL).sum():7,} ({(e < UMBRAL).mean():6.2%})  manchas {len(a):3}")
+
+    titulo("Lección 4: ejercicios")
+    toy = np.zeros(256)
+    toy[[60, 150, 200]] = [4, 4, 8]
+    for t in (60, 150):
+        c0 = toy[:t + 1].sum() / 16
+        m0 = (np.arange(t + 1) * toy[:t + 1]).sum() / toy[:t + 1].sum()
+        m1 = (np.arange(t + 1, 256) * toy[t + 1:]).sum() / toy[t + 1:].sum()
+        print(f"t = {t}: ω₀ = {c0:.3f} ω₁ = {1 - c0:.3f} μ₀ = {m0:.2f} μ₁ = {m1:.2f}  "
+              f"σ_B² = {c0 * (1 - c0) * (m0 - m1) ** 2:.2f}")
+    print(f"Otsu del histograma de juguete: {otsu(toy)[0]}")
+    vals = np.array([[150, 146, 145], [120, 200, 30]], np.uint8)
+    print(f"ejercicio: {vals.tolist()} → cv2.threshold(…, 145, 1, INV) = "
+          f"{cv2.threshold(vals, 145, 1, cv2.THRESH_BINARY_INV)[1].tolist()}")
+    for f in (1.0, 0.8):
+        fondo = NIVEL * f
+        print(f"luz × {f}: fondo {fondo:.0f}; se detecta si t < {UMBRAL}/{fondo:.0f} = {UMBRAL / fondo:.4f}; "
+              f"pez con t = 0.80 → {0.8 * fondo:.0f}")
+
+    if figuras:
+        figuras_leccion4(figuras, sorted(filas), vac, t_v)
+    if web:
+        Path(web).mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(Path(web) / "suave-cuadro300.png"), s)
+        print(f"imagen para la aplicación del umbral: {Path(web) / 'suave-cuadro300.png'}")
+
+
 # --- Figuras -----------------------------------------------------------------
 TINTA, SUAVE, ACENTO, ORO, LINEA = "#1c1c2e", "#565a6e", "#1b7f9e", "#8a6a00", "#d8dbe6"
 CREDITO = "Cuadro 300 del video m4 de FCDataZJU (Zhou, 2022), CC BY 4.0"
@@ -571,11 +661,53 @@ def figuras_leccion3(carpeta, plano, s):
     print(f"\nFiguras de la lección 3 guardadas en {carpeta}")
 
 
+def figuras_leccion4(carpeta, filas, vac, t_v):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    estilo(plt)
+    carpeta = Path(carpeta)
+    filas = [f for f in filas if f[0] % 10 == 0]
+    t = [f[0] for f in filas]
+    fig, axs = plt.subplots(1, 2, figsize=(10, 3.8))
+    axs[0].plot(t, [f[1] for f in filas], "o-", color=ACENTO, lw=2, ms=6)
+    axs[0].set_ylabel("píxeles bajo el umbral")
+    axs[1].plot(t, [f[2] for f in filas], "o-", color=ACENTO, lw=2, ms=6)
+    axs[1].set_ylabel("manchas")
+    for ax in axs:
+        ax.axvline(UMBRAL, color=ORO, ls="--", lw=1.6)
+        ax.text(UMBRAL + 1.5, ax.get_ylim()[1] * 0.93, str(UMBRAL), color=ORO, weight="bold")
+        ax.set_xlabel("umbral T")
+        ax.grid(color=LINEA, lw=.6)
+    axs[0].ticklabel_format(axis="y", style="plain")
+    axs[0].yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}".replace(",", " ")))
+    fig.tight_layout()
+    fig.savefig(carpeta / "umbral-barrido.png")
+    plt.close(fig)
+
+    fig, axs = plt.subplots(1, 2, figsize=(10, 3.2))
+    axs[0].imshow(vac, cmap="gray", vmin=0, vmax=255)
+    axs[0].set_title(f"cuadro {VACIO}: sin peces", fontsize=11, color=TINTA)
+    axs[1].imshow(vac <= t_v, cmap="gray_r", vmin=0, vmax=1)
+    axs[1].set_title(f"Otsu = {t_v:.0f}: «peces» en negro", fontsize=11, color=TINTA)
+    for ax in axs:
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color(LINEA)
+    fig.tight_layout()
+    fig.savefig(carpeta / "otsu-vacio.png")
+    plt.close(fig)
+    print(f"\nFiguras de la lección 4 guardadas en {carpeta}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", default=os.environ.get("FCDATAZJU", "FCDataZJU"),
                     help="carpeta FCDataZJU descomprimida")
     ap.add_argument("--figuras", help="carpeta donde guardar las figuras (opcional)")
+    ap.add_argument("--web", help="carpeta donde guardar los datos de las aplicaciones interactivas (opcional)")
     args = ap.parse_args()
     ruta = Path(args.datos) / VIDEO
     if not ruta.exists():
@@ -586,7 +718,8 @@ def main():
     print(f"OpenCV {cv2.__version__}, NumPy {np.__version__}")
     d = leccion1(cap, total, args.figuras)
     d2 = leccion2(d, args.figuras)
-    leccion3(d2, recorte(d["gris"]), d2["F"], args.figuras)
+    d3 = leccion3(d2, recorte(d["gris"]), d2["F"], args.figuras)
+    leccion4(cap, d, d2, d3, args.figuras, args.web)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,146 @@
+---
+// Interactive global threshold on a real frame: pixels with g < T turn red, the histogram shows T, and the
+// counts (pixels below T, 4-connected blobs, blobs under 10 px) are computed live with the same rules as
+// escena.py. Self-contained: if the script or the image fails, only this box shows an error.
+import { url } from '../site.config';
+interface Props { src: string; value?: number; otsu?: number; alt: string; caption?: string }
+const { src, value = 146, otsu, alt, caption } = Astro.props;
+---
+<figure class="tl" data-threshold-lab data-src={url(`/${src}`)} data-value={value}>
+  <p class="tl-label">Aplicación interactiva</p>
+  <p class="tl-status" aria-live="polite">Cargando la imagen…</p>
+  <canvas class="tl-img" role="img" aria-label={alt}></canvas>
+  <svg class="tl-hist" viewBox="0 0 640 150" role="img" aria-label="Histograma de la imagen en escala logarítmica, con el umbral marcado"></svg>
+  <label class="tl-slider"><span>Umbral T: pez si g &lt; T</span> <output>{value}</output>
+    <input type="range" min="0" max="255" step="1" value={value} /></label>
+  <div class="tl-presets">
+    <span>Probar:</span>
+    <button type="button" class="btn" data-t="100">100</button>
+    <button type="button" class="btn" data-t={value}>{value} (contador)</button>
+    {otsu !== undefined && <button type="button" class="btn" data-t={otsu + 1}>Otsu (g ≤ {otsu})</button>}
+    <button type="button" class="btn" data-t="190">190</button>
+  </div>
+  {caption && <figcaption>{caption}</figcaption>}
+  <p class="tl-error" hidden>La aplicación no se pudo cargar. El resto de la lección funciona con normalidad.</p>
+  <noscript><p>Esta aplicación necesita JavaScript.</p></noscript>
+</figure>
+
+<script>
+  const NS = 'http://www.w3.org/2000/svg';
+  const FISH = [232, 85, 63];                       // red overlay, readable on gray in both themes
+  const fmt = (n: number) => n.toLocaleString('es-PE').replace(/,/g, ' ');
+
+  // 4-connected labelling with union-find; returns the size of every blob
+  function blobSizes(mask: Uint8Array, w: number, h: number): number[] {
+    const lab = new Int32Array(w * h);
+    const parent: number[] = [0];
+    const find = (a: number) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (!mask[i]) continue;
+        const up = y > 0 ? lab[i - w] : 0, left = x > 0 ? lab[i - 1] : 0;
+        if (!up && !left) { parent.push(parent.length); lab[i] = parent.length - 1; }
+        else if (up && left) {
+          const a = find(up), b = find(left);
+          lab[i] = Math.min(a, b); if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
+        } else lab[i] = up || left;
+      }
+    }
+    const size = new Map<number, number>();
+    for (let i = 0; i < w * h; i++) if (lab[i]) { const r = find(lab[i]); size.set(r, (size.get(r) ?? 0) + 1); }
+    return [...size.values()];
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-threshold-lab]').forEach((root) => {
+    const fail = (e: unknown) => { root.querySelector<HTMLElement>('.tl-error')!.hidden = false; root.querySelector<HTMLElement>('.tl-status')!.textContent = ''; console.error(e); };
+    try {
+      const canvas = root.querySelector('canvas')!;
+      const svg = root.querySelector('svg')!;
+      const status = root.querySelector<HTMLElement>('.tl-status')!;
+      const input = root.querySelector<HTMLInputElement>('input')!;
+      const out = root.querySelector('output')!;
+      const img = new Image();
+      img.onerror = fail;
+      img.onload = () => {
+        try {
+          const w = img.naturalWidth, h = img.naturalHeight;
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+          ctx.drawImage(img, 0, 0);
+          const rgba = ctx.getImageData(0, 0, w, h);
+          const g = new Uint8Array(w * h);
+          for (let i = 0; i < w * h; i++) g[i] = rgba.data[4 * i];
+          const hist = new Array(256).fill(0);
+          for (const v of g) hist[v]++;
+          const view = ctx.createImageData(w, h);
+          const mask = new Uint8Array(w * h);
+
+          // Histogram (log scale), drawn once; the threshold line and shading move
+          const W = 640, top = 8, bottom = 126, maxLog = Math.log10(Math.max(...hist) + 1);
+          const px = (v: number) => (v / 256) * W;
+          const py = (c: number) => bottom - (Math.log10(c + 1) / maxLog) * (bottom - top);
+          const el = (tag: string, a: Record<string, string | number>, text?: string) => {
+            const e = document.createElementNS(NS, tag);
+            for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v));
+            if (text !== undefined) e.textContent = text;
+            return e;
+          };
+          const shade = el('rect', { x: 0, y: top, height: bottom - top, width: 0, class: 'shade' });
+          svg.appendChild(shade);
+          let d = `M0 ${bottom}`;
+          hist.forEach((c, v) => { d += ` L${px(v)} ${py(c)} L${px(v + 1)} ${py(c)}`; });
+          svg.appendChild(el('path', { d: d + ` L${W} ${bottom} Z`, class: 'bars' }));
+          svg.appendChild(el('line', { x1: 0, x2: W, y1: bottom, y2: bottom, class: 'axis' }));
+          for (const v of [0, 50, 100, 150, 200, 250]) svg.appendChild(el('text', { x: px(v), y: bottom + 18, class: 'tick' }, String(v)));
+          const line = el('line', { y1: top, y2: bottom, class: 'thr' });
+          svg.appendChild(line);
+
+          let pending = false;
+          const draw = () => {
+            pending = false;
+            const T = Number(input.value);
+            let below = 0;
+            for (let i = 0; i < w * h; i++) {
+              const v = g[i], j = 4 * i;
+              if (v < T) { mask[i] = 1; below++; view.data[j] = FISH[0]; view.data[j + 1] = FISH[1]; view.data[j + 2] = FISH[2]; }
+              else { mask[i] = 0; view.data[j] = view.data[j + 1] = view.data[j + 2] = v; }
+              view.data[j + 3] = 255;
+            }
+            ctx.putImageData(view, 0, 0);
+            const sizes = blobSizes(mask, w, h);
+            const tiny = sizes.filter((s) => s < 10).length;
+            out.textContent = String(T);
+            line.setAttribute('x1', String(px(T))); line.setAttribute('x2', String(px(T)));
+            shade.setAttribute('width', String(px(T)));
+            status.textContent = `T = ${T}: ${fmt(below)} píxeles menores que T (${(100 * below / (w * h)).toFixed(2)} %) · ${fmt(sizes.length)} ${sizes.length === 1 ? 'mancha' : 'manchas'}, ${fmt(tiny)} de menos de 10 píxeles`;
+          };
+          const schedule = () => { if (!pending) { pending = true; requestAnimationFrame(draw); } };
+          input.addEventListener('input', schedule);
+          root.querySelectorAll<HTMLButtonElement>('[data-t]').forEach((b) => b.addEventListener('click', () => { input.value = b.dataset.t!; schedule(); }));
+          draw();
+        } catch (e) { fail(e); }
+      };
+      img.src = root.dataset.src!;
+    } catch (e) { fail(e); }
+  });
+</script>
+
+<style>
+  .tl { margin: 1.5rem 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; display: grid; gap: 0.8rem; }
+  .tl-label { margin: 0; font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+  .tl-status { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; min-height: 1.5em; }
+  .tl-img { width: 100%; height: auto; display: block; border-radius: 6px; background: var(--line); aspect-ratio: 1214 / 684; }
+  .tl-hist { width: 100%; height: auto; display: block; }
+  .tl-hist :global(.bars) { fill: var(--accent); opacity: 0.75; }
+  .tl-hist :global(.shade) { fill: var(--red); opacity: 0.12; }
+  .tl-hist :global(.thr) { stroke: var(--red); stroke-width: 2.5; }
+  .tl-hist :global(.axis) { stroke: var(--muted); }
+  .tl-hist :global(.tick) { fill: var(--muted); font-size: 13px; font-family: var(--font-mono); text-anchor: middle; }
+  .tl-slider { display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 0.5rem; font-size: var(--step--1); }
+  .tl-slider input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+  output { font-family: var(--font-mono); font-weight: 600; }
+  .tl-presets { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; font-size: var(--step--1); color: var(--muted); }
+  figcaption { font-size: var(--step--1); color: var(--muted); margin: 0; }
+  .tl-error { margin: 0; color: var(--red); }
+</style>

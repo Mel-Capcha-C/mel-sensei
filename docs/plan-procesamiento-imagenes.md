@@ -1,7 +1,7 @@
 # Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
 
 - **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
-- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 3 escritas (2026-12-01).
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 4 escritas (2026-12-01).
 - **Fuentes:** el contador de peces de Mel, repositorio público
   <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
   `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
@@ -85,7 +85,7 @@ Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 | 2 | `02-campo-plano.mdx` | Retroiluminación no uniforme; fondo por **mediana temporal** (por qué la mediana y no la media cuando pasa un pez); ganancia nivel/fondo; saturación a 255 | `ganancia`, `campo_plano` | escrita (falta revisión de Mel) |
 | 3 | `03-filtrado.mdx` | Ruido; **convolución** y correlación; kernel gaussiano 3×3 separable; bordes de la imagen | `suavizar` | escrita (falta revisión de Mel) |
 | **Parte 2** | **Segmentación** | | | |
-| 4 | `04-umbralizacion.mdx` | Umbral global inverso (pez si $g < 146$; en OpenCV, `THRESH_BINARY_INV` con 145); elegirlo con el histograma (fondo en 200, pez < 146); Otsu como comparación; qué pasa si cambia la exposición (interactivo: deslizador de umbral) | `umbralizar`, README nivel 2 | pendiente |
+| 4 | `04-umbralizacion.mdx` | Umbral global inverso (pez si $g < 146$; en OpenCV, `THRESH_BINARY_INV` con 145); elegirlo con el histograma (fondo en 200, pez < 146); Otsu como comparación; qué pasa si cambia la exposición (interactivo: deslizador de umbral) | `umbralizar`, README nivel 2 | escrita (falta revisión de Mel) |
 | 5 | `05-morfologia.mdx` | Elemento estructurante (el del contador: elipse 3×3 de OpenCV); erosión, dilatación, **apertura** y cierre; quitar ruido sin perder el pez (interactivo en la matriz 8×8) | `abrir` | pendiente |
 | 6 | `06-componentes.mdx` | Conectividad 4 y 8 (el contador usa 4 para las manchas y 8 para las cimas: por qué); **etiquetado en dos pasadas** (unión-búsqueda); área y caja; `area_min`; **supresión de estáticos** por persistencia temporal | `componentes`, `Estaticos` | pendiente |
 | **Parte 3** | **Separar peces que se tocan** | | | |
@@ -136,5 +136,13 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
   gaussiana muestreada) y redondea las mitades hacia arriba (floor(x + 0.5)). En el cuadro 300 el
   suavizado casi no baja el ruido del fondo (2.88 → 2.81: no es ruido independiente) pero sí las manchas
   bajo 146 (27 → 10; menores de 10 px, 21 → 5). La lección lo cuenta así.
-- Siguiente: lección 4 (umbral: histograma, Otsu, interactivo `ThresholdLab`).
+- **Lección 4 escrita** (2026-12-01) con el interactivo `ThresholdLab` (imagen
+  `public/cursos/procesamiento-imagenes/datos/suave-cuadro300.png`, generada con `escena.py --web`; sus
+  conteos coinciden con el script, probado en escritorio y celular táctil, T = 0…255). Resultados: Otsu da
+  145 en el cuadro 300 (la misma regla que el contador) pero 199 en el cuadro 100 vacío (139 199 píxeles
+  «pez»); con un 20 % menos de luz, 65 manchas; con un 30 % menos, todo el canal.
+- `escena.py` ahora se ejecuta con `--figuras src/content/cursos/procesamiento-imagenes/imagenes --web
+  public/cursos/procesamiento-imagenes/datos`.
+- Siguiente: lección 5 (morfología: elemento estructurante, erosión, dilatación, apertura; interactivo
+  `MorphGrid` en una matriz 8×8).
 - Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.

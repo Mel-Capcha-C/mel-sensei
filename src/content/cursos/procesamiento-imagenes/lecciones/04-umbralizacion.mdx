@@ -1,0 +1,258 @@
+---
+title: "Umbralización"
+course: procesamiento-imagenes
+order: 4
+duration: 40
+description: "Del gris al blanco y negro: el umbral fijo del contador, cómo elegirlo con el histograma, el método de Otsu y por qué la exposición debe quedar fija."
+objectives:
+  - Convertir una imagen en gris en una imagen binaria con un umbral, también con cv2.threshold.
+  - Elegir un umbral mirando el histograma y el efecto en las manchas.
+  - Calcular el umbral de Otsu en un histograma pequeño y explicar cuándo falla.
+  - Explicar por qué el umbral fijo solo funciona con la exposición fija y el campo plano.
+prerequisites:
+  - "Lección 2: fondo y campo plano"
+  - "Lección 3: filtrado"
+slides: procesamiento-imagenes/umbralizacion
+materials:
+  - title: escena.py
+    file: escena.py
+    description: "Calcula todos los números y figuras del curso. Necesita FCDataZJU: «python escena.py --datos ruta/a/FCDataZJU»."
+updated: 2026-12-01
+---
+
+## Del gris al blanco y negro
+
+Después del campo plano y el suavizado, cada píxel $g(x, y)$ es un gris de 0 a 255. Para encontrar peces
+hay que decidir, píxel por píxel, **pez o fondo**. El **umbral** $T$ lo decide con una comparación:
+
+$$
+b(x, y) =
+\begin{cases}
+1 & \text{si } g(x, y) < T \quad \text{(pez)} \\
+0 & \text{si no} \quad \text{(fondo)}
+\end{cases} \tag{1}
+$$
+
+El resultado $b$ es una **imagen binaria**. Es un umbral **inverso** (el pez es lo oscuro) y **global**
+(el mismo $T$ en toda la imagen). En el contador, `umbral` = **146** (perfil `pez_lubina`), y la etapa
+`umbralizar` de
+[`segmentacion.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/segmentacion.py)
+es:
+
+```python
+cv2.threshold(g, umbral - 1, 1, cv2.THRESH_BINARY_INV)[1]      # 1 donde g < umbral
+```
+
+<Callout type="cuidado" title="¿Por qué umbral − 1?">
+`THRESH_BINARY_INV` pone 0 donde $g >$ `thresh` y el valor máximo (aquí 1) donde $g \le$ `thresh`. Con
+`thresh` = 145, es pez todo $g \le 145$, que para enteros es lo mismo que $g < 146$. El script del curso
+comprueba que las dos formas dan la misma imagen en el cuadro 300.
+</Callout>
+
+## Mirar el histograma
+
+El campo plano llevó el fondo a 200 y el suavizado quitó lo más fino. En el cuadro 300, el fondo queda
+con media 198.7 y desviación estándar 2.81: el umbral 146 está **19 desviaciones** por debajo
+<Ayuda>(198.7 − 146) / 2.81 = 18.8 ≈ 19. Ningún ruido del fondo llega tan abajo.</Ayuda>. Los peces, en
+cambio, van de 32 (lo más oscuro) a más de 180 (las aletas y los bordes, que dejan pasar más luz). Entre los
+dos hay un **valle**: solo 11 579 píxeles valen entre 140 y 189.
+
+Mueve el umbral en la aplicación: en rojo, los píxeles menores que $T$; abajo, el histograma (en escala
+logarítmica) con $T$ marcado.
+
+<ThresholdLab
+  src="cursos/procesamiento-imagenes/datos/suave-cuadro300.png"
+  value={146}
+  otsu={145}
+  alt="La ROI del cuadro 300 en gris, con los píxeles menores que el umbral pintados de rojo: con 146 se ven en rojo los cuatro peces y casi nada más."
+  caption="La ROI del cuadro 300 tras el campo plano y el suavizado (1214 × 684 píxeles). Las manchas se cuentan con conectividad 4, como en el contador. Cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0, recortado, en gris y corregido."
+/>
+
+## Probar umbrales
+
+<Figure
+  src="procesamiento-imagenes/imagenes/umbral-barrido.png"
+  alt="Dos gráficas en función del umbral, de 90 a 190. Izquierda: los píxeles bajo el umbral crecen de 7431 a 27 653, despacio hasta 170 y muy rápido después. Derecha: las manchas suben a 27 en T = 100, se quedan entre 7 y 13 de 110 a 160 y suben a 118 en T = 190."
+  caption="Píxeles bajo el umbral y número de manchas en el cuadro 300 para umbrales de 90 a 190. Calculado a partir de un cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+| $T$ | Bajo $T$ | Manchas | De menos de 10 px | Qué pasa |
+|---|---|---|---|---|
+| 90 | 7 431 | 6 | 2 | el pez más claro (a la derecha) desaparece |
+| 100 | 9 378 | 27 | 22 | los peces se rompen en trozos |
+| 146 | 16 585 | 10 | 5 | los cuatro peces enteros |
+| 170 | 18 972 | 25 | 18 | aparecen manchas del fondo |
+| 190 | 27 653 | 118 | 68 | el ruido del fondo pasa el umbral |
+
+- **Umbral bajo:** solo pasa el centro oscuro de cada pez. Las partes más claras se pierden y un pez
+  puede partirse en varias manchas (con $T = 100$ hay 27).
+- **Umbral alto:** el pez se ve entero, pero el fondo, que vale cerca de 200, empieza a pasar. Con
+  $T = 190$ hay 118 manchas.
+- **Entre 140 y 160** el resultado es **estable**: de 7 a 12 manchas, y el área de los peces crece poco
+  (el pez aislado de arriba: 2375 píxeles con $T = 140$, 2440 con 146 y 2668 con 160)
+  <Ayuda>Áreas de las manchas de 300 px o más: T = 140 → 2375, 3025, 3545, 7124; T = 146 → 2440, 3215, 3664, 7243; T = 160 → 2668, 3524, 3934, 7630. La de unos 7200 son los dos peces pegados a la pared.</Ayuda>.
+
+El valor 146 del perfil no salió de un solo cuadro: se ajustó comparando con las cajas dibujadas a mano
+en 16 videos del conjunto de datos.
+
+## El método de Otsu
+
+¿Se puede elegir el umbral automáticamente? El método de **Otsu** (1979) prueba todos los umbrales y se
+queda con el que mejor separa el histograma en dos clases. Para cada $T$ calcula la **varianza entre
+clases**:
+
+$$
+\sigma_B^2(T) = \omega_0\, \omega_1\, (\mu_0 - \mu_1)^2 \tag{2}
+$$
+
+- $\omega_0$ y $\omega_1$: la fracción de píxeles de cada clase (oscura, $g \le T$; clara, $g > T$).
+- $\mu_0$ y $\mu_1$: el gris medio de cada clase.
+
+$\sigma_B^2$ es grande cuando las dos clases tienen medias muy distintas **y** las dos tienen bastantes
+píxeles. Otsu elige el $T$ con la mayor $\sigma_B^2$.
+
+**En el cuadro 300, Otsu da 145**: pez si $g \le 145$, exactamente la regla del contador. La clase
+oscura tiene el 2.00 % de los píxeles con media 92.6, y la clara, media 198.6
+<Ayuda>ω₀ = 16 585 / 830 376 = 0.0200. Son los mismos 16 585 píxeles que con el umbral 146.</Ayuda>.
+
+### Cuando no hay peces
+
+Pero Otsu **siempre** parte el histograma en dos, aunque solo haya una clase. En el cuadro 100 de m4 el
+canal está vacío. Otsu da 199 y marca como «pez» 139 199 píxeles (el 16.8 % de la ROI) en 2879
+manchas: la mitad más oscura del ruido del fondo.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/otsu-vacio.png"
+  alt="Izquierda: el cuadro 100 corregido, gris parejo sin peces. Derecha: el resultado de Otsu, con miles de manchas negras repartidas por todo el canal."
+  caption="El cuadro 100 de m4 (canal vacío) tras el campo plano y el suavizado, y lo que Otsu marca como pez. Cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0, recortado, en gris, corregido y umbralizado."
+/>
+
+Por eso el contador usa un **umbral fijo**. Funciona porque el campo plano dejó el fondo en 200 en
+todas partes y en todos los cuadros: «menor que 146» significa siempre «deja pasar menos del 73 % de la
+luz» (lección 2), haya peces o no.
+
+## Si cambia la exposición
+
+El umbral fijo tiene una condición: que la **luz no cambie** después de estimar el fondo. Si la cámara
+cambia sola la exposición, el fondo deja de valer 200. Simulando menos luz en el cuadro 300, con el
+fondo estimado antes:
+
+| Luz | Fondo corregido | Bajo 146 | Manchas |
+|---|---|---|---|
+| 100 % | 200 | 16 585 (2.00 %) | 10 |
+| 90 % | 179 | 18 020 (2.17 %) | 14 |
+| 80 % | 160 | 21 872 (2.63 %) | 65 |
+| 75 % | 150 | 45 086 (5.43 %) | 215 |
+| 70 % | 139 | 828 442 (99.77 %) | 12 |
+
+Con un 20 % menos de luz aparecen 65 manchas; con un 30 % menos, el fondo entero (139) queda por debajo
+de 146 y todo el canal es «pez». Por eso, en el conteo en vivo, el README del contador pide **fijar**
+la exposición, la ganancia y el balance antes de contar, y volver a estimar el fondo si se cambian.
+
+<Callout type="nota" title="Tres umbrales">
+El perfil tiene otros dos umbrales, `umbral2` = 125 y `umbral3` = 105, más estrictos. No sirven para
+encontrar peces sino para **separar** los que se tocan: los usaremos en la lección 8.
+</Callout>
+
+## En código
+
+```python title="umbral.py"
+import cv2
+import numpy as np
+
+# s: la ROI corregida y suavizada (lecciones 2 y 3), uint8
+b = cv2.threshold(s, 146 - 1, 1, cv2.THRESH_BINARY_INV)[1]   # como el contador
+print(np.array_equal(b, s < 146))                            # True
+print(b.sum())                                               # 16585 píxeles de pez
+
+# Otsu: OpenCV devuelve el umbral elegido
+t, _ = cv2.threshold(s, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+print(t)                                                     # 145.0 → pez si s <= 145
+
+# Otsu a mano con el histograma
+h = np.bincount(s.ravel(), minlength=256) / s.size
+w0 = np.cumsum(h)                         # ω₀(T)
+m0 = np.cumsum(h * np.arange(256))        # ω₀(T)·μ₀(T)
+sb = (m0[-1] * w0 - m0) ** 2 / (w0 * (1 - w0) + 1e-12)
+print(sb.argmax())                                           # 145
+```
+
+La última fórmula es la ecuación (2) escrita con sumas acumuladas: $\omega_0\omega_1(\mu_0 - \mu_1)^2 =
+(\mu\,\omega_0 - \omega_0\mu_0)^2 / (\omega_0\omega_1)$, donde $\mu$ es la media de toda la imagen.
+Así se evalúan los 256 umbrales de una vez.
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="El contador llama cv2.threshold(g, 145, 1, cv2.THRESH_BINARY_INV). ¿Qué valor da un píxel con g = 146?"
+  options={['1 (pez)', '0 (fondo)', '146', '255']}
+  answer={1}
+  explanation="THRESH_BINARY_INV pone 0 donde g > 145. Como 146 > 145, el píxel es fondo. Solo g ≤ 145 da 1, que equivale a g < 146."
+/>
+
+<Quiz
+  question="¿Por qué el contador no calcula el umbral de Otsu en cada cuadro?"
+  options={[
+    'Porque Otsu es demasiado lento',
+    'Porque en un cuadro sin peces Otsu parte el ruido del fondo y marca miles de manchas falsas',
+    'Porque Otsu solo funciona con imágenes en color',
+    'Porque Otsu da siempre 128',
+  ]}
+  answer={1}
+  explanation="Otsu siempre divide el histograma en dos clases. Con el canal vacío (cuadro 100) da 199 y marca 139 199 píxeles en 2879 manchas. Tras el campo plano, un umbral fijo de 146 no marca ninguno."
+/>
+
+<Quiz
+  question="Después de estimar el fondo, la cámara baja sola la exposición y entra un 30 % menos de luz. ¿Qué pasa con el umbral 146?"
+  options={[
+    'Nada: el campo plano lo corrige solo',
+    'Se detectan menos peces',
+    'El fondo corregido baja a unos 139 y casi todo el canal queda por debajo de 146',
+    'El umbral sube solo a 200',
+  ]}
+  answer={2}
+  explanation="La ganancia se calculó con el fondo anterior: el fondo corregido baja a 139, por debajo de 146. En la simulación, el 99.77 % de la ROI pasa a ser «pez». Hay que fijar la exposición o volver a estimar el fondo."
+/>
+
+**Ejercicio 1.** Una imagen tiene 16 píxeles: 4 valen 60, 4 valen 150 y 8 valen 200. Calcula la varianza
+entre clases $\sigma_B^2$ de la ecuación (2) para $T = 60$ (la clase oscura es solo el 60) y para
+$T = 150$ (la clase oscura es 60 y 150). ¿Cuál elige Otsu?
+
+<details>
+<summary>Mostrar solución</summary>
+
+- $T = 60$: $\omega_0 = 4/16 = 0.25$, $\omega_1 = 0.75$, $\mu_0 = 60$,
+  $\mu_1 = (4 \cdot 150 + 8 \cdot 200)/12 = 183.33$.
+  $\sigma_B^2 = 0.25 \cdot 0.75 \cdot (60 - 183.33)^2 = 2852.08$.
+- $T = 150$: $\omega_0 = \omega_1 = 0.5$, $\mu_0 = (4 \cdot 60 + 4 \cdot 150)/8 = 105$, $\mu_1 = 200$.
+  $\sigma_B^2 = 0.5 \cdot 0.5 \cdot (105 - 200)^2 = 2256.25$.
+
+Otsu elige $T = 60$: deja el 150 con el fondo, porque así las dos clases quedan más separadas. (Cualquier
+$T$ entre 60 y 149 da la misma partición; OpenCV devuelve el primero, 60.)
+</details>
+
+**Ejercicio 2.** Con `cv2.threshold(g, 145, 1, cv2.THRESH_BINARY_INV)`, ¿qué valor da cada píxel de
+$\begin{bmatrix} 150 & 146 & 145 \\ 120 & 200 & 30 \end{bmatrix}$?
+
+<details>
+<summary>Mostrar solución</summary>
+
+$\begin{bmatrix} 0 & 0 & 1 \\ 1 & 0 & 1 \end{bmatrix}$. Es 1 (pez) todo valor $\le 145$: el 145, el 120 y
+el 30. El 146 es fondo.
+</details>
+
+**Ejercicio 3.** Con toda la luz, el fondo corregido vale 200. Un pez claro deja pasar el 80 % de la luz
+($t = 0.80$). ¿Se detecta con el umbral 146? ¿Y si entra un 20 % menos de luz y el fondo corregido baja a
+160?
+
+<details>
+<summary>Mostrar solución</summary>
+
+- Con toda la luz: el pez vale $0.80 \cdot 200 = 160 \ge 146$ → **no** se detecta. Solo se detecta si
+  $t < 146/200 = 0.73$.
+- Con el 80 % de la luz: vale $0.80 \cdot 160 = 128 < 146$ → **sí** se detecta. Ahora basta con
+  $t < 146/160 = 0.9125$.
+
+Con menos luz, el umbral fijo se vuelve más permisivo: pasan peces más claros, pero también el ruido y
+las sombras del fondo. Por eso aparecen 65 manchas en la simulación.
+</details>
