@@ -8,6 +8,7 @@ FCDataZJU con --datos o con la variable de entorno FCDATAZJU.
 
 Ejecutar:   python escena.py --datos ruta/a/FCDataZJU
 Figuras:    python escena.py --datos ruta/a/FCDataZJU --figuras carpeta_de_salida --web carpeta_web
+Lección 13: añade --experimentos para los experimentos con contador_didactico.py (unos minutos más)
 Requiere:   numpy, opencv-python, scipy (lección 10) y matplotlib (solo para --figuras)
 """
 import argparse
@@ -2004,6 +2005,68 @@ def leccion12(datos, d10, figuras):
     return dict(res=res, reales=reales, lub=lub, carp=carp)
 
 
+# --- Lección 13: práctica con contador_didactico.py --------------------------------------------
+GRUPO_EXPERIMENTOS = "800"         # las 6 lubinas de 800: el grupo con más error
+VARIANTES = [("tal como está", {}), ("umbral 130", dict(umbral=130)), ("umbral 160", dict(umbral=160)),
+             ("área mínima 200", dict(area_min=200)), ("área mínima 600", dict(area_min=600)),
+             ("razón 0.80", dict(razon=0.80)), ("razón 0.95", dict(razon=0.95)),
+             ("sin separar", dict(solidez_libre=1.0)), ("sin memoria", "memoria"),
+             ("sin recuperar ocultos", "recuperar")]
+
+
+def _un_solo_hilo():
+    cv2.setNumThreads(1)           # varios procesos a la vez: mejor sin hilos internos de OpenCV
+
+
+def _variante(tarea):
+    import contador_didactico as cd
+    nombre, ruta = tarea
+    v = dict(VARIANTES)[nombre]
+    p = dict(cd.LUBINA)
+    if v == "memoria":
+        p.update(rho=0.0, rhoy=0.0, sx2=p["sx"], sy2=p["sy"])
+    elif isinstance(v, dict):
+        p.update(v)
+    return nombre, ruta.stem, cd.contar_video(ruta, p, recuperar=v != "recuperar")["conteo"]
+
+
+def leccion13(datos, figuras, experimentos):
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import contador_didactico as cd
+    titulo("Lección 13: contador_didactico.py con m4")
+    r = cd.contar_video(Path(datos) / VIDEO, cd.LUBINA)
+    print(f"  {r['cuadros']} cuadros, {r['detecciones']} detecciones, {r['pistas']} pistas; confirmadas "
+          f"{r['confirmadas']} + recuperadas {r['recuperadas']} = {r['conteo']} (real 200)")
+    cuenta = r["cuenta"]
+    for k in (100, 200, 300, 400, len(cuenta) - 1):
+        print(f"  cuenta tras el cuadro {k}: {cuenta[k]}")
+    primero = next(k for k, c in enumerate(cuenta) if c > 0)
+    print(f"  primer pez confirmado en el cuadro {primero}; contador_didactico.py tiene "
+          f"{sum(1 for _ in open(Path(__file__).resolve().parent / 'contador_didactico.py'))} líneas")
+    exp = None
+    if experimentos:
+        import multiprocessing
+        from concurrent.futures import ProcessPoolExecutor
+        titulo(f"Lección 13: experimentos con las lubinas de {GRUPO_EXPERIMENTOS}")
+        rutas = sorted((Path(datos) / LUBINAS / GRUPO_EXPERIMENTOS / "videos").glob("*.mp4"), key=lambda q: int(q.stem[1:]))
+        # «spawn»: procesos nuevos; tras usar OpenCV en este proceso, copiarlo con «fork» puede bloquearse
+        with ProcessPoolExecutor(mp_context=multiprocessing.get_context("spawn"), initializer=_un_solo_hilo) as ex:
+            res = list(ex.map(_variante, [(n, q) for n, _ in VARIANTES for q in rutas]))
+        real = int(GRUPO_EXPERIMENTOS) * len(rutas)
+        exp = []
+        for n, _ in VARIANTES:
+            c = [x for nn, _, x in res if nn == n]
+            exp.append((n, sum(c)))
+            print(f"  {n:22} {sum(c):5}  ({100 * (sum(c) - real) / real:+.2f} %)  {c}")
+        base = exp[0][1]
+        print(f"  real {real}; diferencias con la base: " + ", ".join(f"{n} {t - base:+d}" for n, t in exp[1:]))
+    else:
+        print("  (los experimentos de la lección 13 se calculan con --experimentos; tardan unos minutos)")
+    if figuras:
+        figuras_leccion13(figuras, cuenta, exp)
+
+
 # --- Figuras -----------------------------------------------------------------
 TINTA, SUAVE, ACENTO, ORO, LINEA = "#1c1c2e", "#565a6e", "#1b7f9e", "#8a6a00", "#d8dbe6"
 CREDITO = "Cuadro 300 del video m4 de FCDataZJU (Zhou, 2022), CC BY 4.0"
@@ -2841,12 +2904,57 @@ def figuras_leccion12(carpeta, res, reales, cuadros, ej):
     print(f"\nFiguras de la lección 12 guardadas en {carpeta}")
 
 
+def figuras_leccion13(carpeta, cuenta, exp):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import matplotlib.ticker
+    estilo(plt)
+    carpeta = Path(carpeta)
+
+    # 1) La cuenta de m4, cuadro a cuadro
+    fig, ax = plt.subplots(figsize=(8.5, 3.6))
+    ax.step(range(len(cuenta)), cuenta, where="post", color=ACENTO, lw=2, label="peces confirmados")
+    ax.axhline(200, color=SUAVE, lw=1.2, ls="--", label="real: 200")
+    ax.set_xlabel("cuadro de m4")
+    ax.set_ylabel("cuenta")
+    ax.set_xlim(0, len(cuenta) - 1)
+    ax.set_ylim(0, 215)
+    ax.legend(frameon=False, fontsize=9.5, loc="center left")
+    fig.tight_layout()
+    fig.savefig(carpeta / "cuenta-m4.png")
+    plt.close(fig)
+
+    # 2) Experimentos: cuánto cambia el conteo de las 6 lubinas de 800
+    if exp:
+        base = exp[0][1]
+        nombres = [n for n, _ in exp[1:]][::-1]
+        dif = [t - base for _, t in exp[1:]][::-1]
+        fig, ax = plt.subplots(figsize=(8.5, 4.4))
+        ax.barh(range(len(dif)), dif, color=ACENTO, height=0.6)
+        for i, d in enumerate(dif):
+            ax.text(d + (4 if d >= 0 else -4), i, f"{d:+d}".replace("-", "−"), va="center", ha="left" if d >= 0 else "right",
+                    fontsize=9.5, color=TINTA)
+        ax.axvline(0, color=SUAVE, lw=0.8)
+        ax.set_yticks(range(len(dif)))
+        ax.set_yticklabels(nombres)
+        ax.set_xlim(min(dif) - 50, max(max(dif), 0) + 40)
+        ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}".replace("-", "−")))
+        ax.set_xlabel(f"peces de diferencia con el contador tal como está ({base} de {int(GRUPO_EXPERIMENTOS) * 6})")
+        fig.tight_layout()
+        fig.savefig(carpeta / "experimentos.png")
+        plt.close(fig)
+    print(f"\nFiguras de la lección 13 guardadas en {carpeta}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", default=os.environ.get("FCDATAZJU", "FCDataZJU"),
                     help="carpeta FCDataZJU descomprimida")
     ap.add_argument("--figuras", help="carpeta donde guardar las figuras (opcional)")
     ap.add_argument("--web", help="carpeta donde guardar los datos de las aplicaciones interactivas (opcional)")
+    ap.add_argument("--experimentos", action="store_true",
+                    help="calcula los experimentos de la lección 13 (unos minutos más)")
     args = ap.parse_args()
     ruta = Path(args.datos) / VIDEO
     if not ruta.exists():
@@ -2867,6 +2975,7 @@ def main():
     d10 = leccion10(args.datos, args.figuras)
     leccion11(args.datos, d10, args.figuras)
     leccion12(args.datos, d10, args.figuras)
+    leccion13(args.datos, args.figuras, args.experimentos)
 
 
 if __name__ == "__main__":

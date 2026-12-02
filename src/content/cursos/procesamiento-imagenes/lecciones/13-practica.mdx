@@ -1,0 +1,213 @@
+---
+title: "Práctica: tu propio contador"
+course: procesamiento-imagenes
+order: 13
+duration: 60
+description: "Todo el curso en un solo archivo de Python: contador_didactico.py cuenta un video de FCDataZJU con los mismos resultados que el contador de Mel. Lo ejecutas, lo comparas con el conteo real y cambias un parámetro para ver qué pasa."
+objectives:
+  - Ejecutar el contador didáctico sobre un video de FCDataZJU y leer su resultado.
+  - Relacionar cada función del programa con la lección que la explica.
+  - Cambiar un parámetro, predecir su efecto y comprobarlo.
+  - Reconocer qué etapas pesan más en el conteo y cuáles casi no lo cambian.
+prerequisites:
+  - "Lecciones 1 a 12"
+  - "Python con NumPy y OpenCV"
+slides: procesamiento-imagenes/practica
+materials:
+  - title: contador_didactico.py
+    file: contador_didactico.py
+    description: "El contador completo del curso en un solo archivo. «python contador_didactico.py video.mp4 --real 200». Necesita numpy, opencv-python y scipy."
+  - title: escena.py
+    file: escena.py
+    description: "Calcula los números y figuras del curso. Los experimentos de esta lección: «python escena.py --datos ruta/a/FCDataZJU --experimentos» (unos minutos más)."
+updated: 2026-12-02
+---
+
+## Todo el curso en un archivo
+
+Durante doce lecciones hemos construido, pieza a pieza, un contador de peces sin inteligencia artificial.
+Ahora lo juntamos. [`contador_didactico.py`](/mel-sensei/cursos/procesamiento-imagenes/materiales/contador_didactico.py)
+es el algoritmo completo en unas 450 líneas de Python, con los mismos parámetros que el contador de Mel
+([Fish_Counter_PDI](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/tree/vivo-camara)). En los 52 videos
+de FCDataZJU da **exactamente los mismos conteos** que él <Ayuda>Comparado video a video: confirmadas y recuperadas iguales en los 26 videos de lubinas y los 26 de carpines.</Ayuda>.
+
+El contador de Mel es más largo porque hace más cosas: la interfaz de escritorio, la cámara en vivo de la
+Raspberry Pi, la calibración, los perfiles en archivos y las pruebas. El didáctico solo cuenta, y cada
+función lleva el nombre de lo que hace:
+
+| Lección | Funciones: qué hacen |
+|---|---|
+| 1, 2 | `estimar_fondo`: mediana de 60 cuadros |
+| 2, 3 | `preprocesar`: campo plano y suavizado |
+| 4 a 6 | `manchas`: umbral, apertura, componentes, área mínima y estáticos |
+| 7 | `solidez`, `rellenar_huecos`: ¿hay que separar? |
+| 8 | `campo_distancia`: el relieve de la distancia |
+| 9 | `cimas`, `repartir`: persistencia y reparto |
+| 10 | `salto`, `Rastreador.prediccion`: modelo de movimiento |
+| 11 | `Rastreador.puntaje`, `Rastreador.paso`: asociación con el algoritmo húngaro |
+| 12 | `oculta`, `contar_video`: peces ocultos y conteo |
+
+<Callout type="idea" title="Lee el programa de arriba abajo">
+Las funciones están en el orden del curso. Si una línea no se entiende, la tabla dice qué lección
+volver a mirar. Todas las constantes están al principio, en el diccionario `LUBINA`, agrupadas por
+lección.
+</Callout>
+
+## Ejecutarlo
+
+1. Instala lo necesario: `pip install numpy opencv-python scipy`.
+2. Descarga FCDataZJU de [figshare](https://doi.org/10.6084/m9.figshare.21601548.v2) (Zhou, 2022, CC BY 4.0)
+   y descomprímelo.
+3. Cuenta el video de siempre:
+
+```bash
+python contador_didactico.py FCDataZJU/MicropterusSalmoides/200/videos/m4.mp4 --real 200
+```
+
+```text
+499 cuadros, 561 detecciones, 205 pistas
+confirmadas 198 + recuperadas 0 = 198 peces
+real 200: error -2 (-1.00 %)
+```
+
+Son los números de las lecciones 11 y 12: 561 detecciones, 205 pistas, 198 confirmadas. En un portátil
+tarda unos segundos.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/cuenta-m4.png"
+  alt="Curva escalonada de la cuenta de peces confirmados en m4 frente al número de cuadro: vale 0 hasta el cuadro 209, sube casi en línea recta hasta unos 190 hacia el cuadro 400 y termina en 198, justo por debajo de una línea discontinua en 200, el número real."
+  caption="La cuenta de m4 cuadro a cuadro: los peces empiezan a pasar en el cuadro 209 y la cuenta termina en 198 de 200. Calculado con contador_didactico.py a partir de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+La cuenta vale 0 hasta el cuadro 209: hasta el 208, el canal de m4 está vacío (lección 4). Después sube a
+ritmo casi constante (89 tras el cuadro 300, 193 tras el 400) y se detiene en **198**.
+
+Con los carpines se usa su perfil, que cambia el movimiento y la talla:
+
+```bash
+python contador_didactico.py FCDataZJU/CarassiusAuratus/500/Videos/c3.mp4 --pez carpin --real 500
+```
+
+c3 es el video del objeto estático de la lección 6. Resultado: 494 confirmadas + 7 recuperadas = 501.
+
+## Cambiar un parámetro
+
+El programa acepta opciones para cambiar un parámetro o apagar una etapa:
+
+| Opción | Qué cambia |
+|---|---|
+| `--umbral 130` | umbral global (146) |
+| `--area-min 600` | área mínima de una mancha (350) |
+| `--razon 0.80` | razón de la persistencia (0.88) |
+| `--sin-separar` | no separa ninguna mancha |
+| `--sin-memoria` | cada salto se predice como el primero |
+| `--sin-recuperar` | no recupera los peces ocultos |
+
+Antes de mirar los resultados, **predice**: ¿qué etapa crees que pesa más en el conteo? ¿Contaría más o
+menos peces con un umbral de 160?
+
+Estos son los conteos de las 6 lubinas de 800, el grupo con más error (4706 de 4800, −1.96 %), con cada
+cambio por separado <Ayuda>escena.py --experimentos ejecuta contador_didactico.py con cada variante en los 6 videos.</Ayuda>:
+
+<Figure
+  src="procesamiento-imagenes/imagenes/experimentos.png"
+  alt="Barras horizontales con la diferencia de peces respecto al contador tal como está. Sin separar: −357, una barra muy larga. Sin recuperar ocultos: −46. Razón 0.80: −33. Sin memoria: −28. Área mínima 600: −13. Umbral 130: +1. Umbral 160, área mínima 200 y razón 0.95: +8, +9 y +8."
+  caption="Cuánto cambia el conteo de las 6 lubinas de 800 con cada parámetro o etapa. Calculado con contador_didactico.py a partir de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+| Variante | Conteo | Error |
+|---|---|---|
+| tal como está | 4706 | −1.96 % |
+| umbral 130 | 4707 | −1.94 % |
+| umbral 160 | 4714 | −1.79 % |
+| área mínima 200 | 4715 | −1.77 % |
+| área mínima 600 | 4693 | −2.23 % |
+| razón 0.80 | 4673 | −2.65 % |
+| razón 0.95 | 4714 | −1.79 % |
+| sin separar | 4349 | −9.40 % |
+| sin memoria | 4678 | −2.54 % |
+| sin recuperar ocultos | 4660 | −2.92 % |
+
+Lo que enseñan:
+
+- **La separación es la etapa clave.** Sin ella se pierden **357** peces: cada grupo pegado cuenta como
+  uno. Las lecciones 7 a 9 son las que más pesan en el resultado.
+- **El umbral casi no importa.** De 130 a 160, el conteo cambia en menos de 10 peces. Es el premio del
+  campo plano (lección 2): con el fondo llevado a 200 en todo el canal, cualquier umbral razonable separa
+  peces de fondo.
+- **La recuperación y la memoria ayudan algo:** 46 y 28 peces, menos del 1 %.
+- **Algunos cambios parecen mejorar:** un umbral de 160, un área mínima de 200 o una razón de 0.95 suben el
+  conteo unos 8 o 9 peces. ¿Habría que cambiarlos? **No con estos datos.** Elegir el parámetro que mejor
+  cuenta en los mismos videos con que se mide es el sobreajuste de la lección 12. Para decidirlo habría
+  que comprobarlo en videos que no se hayan usado, y en los demás grupos: un umbral distinto podría
+  empeorar los carpines o las lubinas de 200.
+
+<Callout type="cuidado" title="Un cambio cada vez">
+Para saber qué hace un parámetro hay que cambiar **solo ese**. Si cambias el umbral y la razón a la vez y
+el conteo mejora, no sabrás cuál de los dos lo mejoró, ni si uno ayudó y el otro estorbó.
+</Callout>
+
+## Retos
+
+Estos retos no tienen una única respuesta. Hazlos con el programa abierto y anota lo que predices antes de
+ejecutar.
+
+1. **Cuenta un grupo entero.** Escribe un bucle que cuente los 6 videos de lubinas de 200 y calcula el
+   error medio y el absoluto medio (lección 12). Deberías obtener −0.75 % en los dos.
+2. **Conectividad 8.** En `manchas`, cambia `connectivity=4` por `connectivity=8`. ¿Se juntan más peces en
+   una sola mancha? ¿Cambia el conteo de m4?
+3. **Elección voraz.** En `Rastreador.paso`, sustituye `linear_sum_assignment` por la elección voraz de la
+   lección 11 (la mejor pareja primero). ¿Cuántos peces cambia en las lubinas de 800?
+4. **Sin campo plano.** En `preprocesar`, quita la corrección (usa el gris recortado tal cual). ¿Qué pasa
+   con el umbral de 146 en las esquinas oscuras del canal (lección 1)?
+5. **Tu propio video.** Si tienes un canal con peces, graba un minuto, mide la ROI (lección 1) y calibra el
+   movimiento con el contador de Mel (lección 10). Aparta unos videos para la prueba final (lección 12).
+
+## Lo que aprendimos
+
+El contador sigue el mismo camino que una imagen recorre en este curso:
+
+1. **La imagen** (lecciones 1 a 3): un cuadro es una matriz de grises; el campo plano iguala la luz y el
+   suavizado quita ruido.
+2. **Las manchas** (4 a 6): un umbral, una apertura y los componentes conexos dan las manchas; el área y la
+   persistencia en el tiempo quitan lo que no es pez.
+3. **Los peces** (7 a 9): la solidez marca los grupos; la distancia y la persistencia de cimas los separan.
+4. **El video** (10 a 12): un modelo de movimiento, una razón de verosimilitudes y el algoritmo húngaro
+   siguen a cada pez para contarlo una vez, y las métricas dicen honestamente cuánto se equivoca.
+
+Ninguna etapa usa aprendizaje automático: cada número del contador se puede explicar, medir y cambiar. Esa
+es su ventaja, y también su límite: funciona en un canal con fondo claro y cámara fija, y en otro canal
+hay que volver a medir.
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="En las lubinas de 800, ¿qué cambio hace perder más peces?"
+  options={['Umbral 130', 'Sin memoria', 'Sin recuperar los ocultos', 'Sin separar']}
+  answer={3}
+  explanation="Sin separar se pierden 357 peces (de 4706 a 4349): cada grupo pegado cuenta como un pez. Los demás cambios mueven el conteo menos de 50 peces."
+/>
+
+<Quiz
+  question="¿Por qué el conteo casi no cambia al pasar el umbral de 146 a 130 o a 160?"
+  options={[
+    'Porque el umbral no se usa',
+    'Porque el campo plano lleva el fondo a 200 en todo el canal, y los peces quedan muy por debajo de cualquier umbral razonable',
+    'Porque la apertura lo compensa',
+    'Por casualidad',
+  ]}
+  answer={1}
+  explanation="Tras el campo plano, el fondo está cerca de 200 y los peces mucho más oscuros. Entre 130 y 160, la gran mayoría de los píxeles quedan del mismo lado."
+/>
+
+<Quiz
+  question="Con una razón de 0.95 el conteo de las lubinas de 800 sube de 4706 a 4714. ¿Qué conviene hacer?"
+  options={[
+    'Cambiar la razón a 0.95 en el perfil',
+    'Comprobarlo antes en videos que no se usaron para elegirlo y en los otros grupos',
+    'Subir la razón a 0.99',
+    'Nada: 8 peces no importan',
+  ]}
+  answer={1}
+  explanation="Elegir un parámetro por cómo cuenta en los mismos videos con que se mide es sobreajuste. Hay que comprobarlo en videos de prueba aparte y en los demás grupos."
+/>
