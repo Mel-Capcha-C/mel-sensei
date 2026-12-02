@@ -1,0 +1,117 @@
+# Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
+
+- **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`, sin lecciones escritas.
+- **Fuentes:** el contador de peces de Mel, repositorio público
+  <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
+  `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
+  `CHANGELOG.md` y el núcleo `fishcounter/core/` (`segmentacion.py`, `separacion.py`, `tracking.py`,
+  `oclusiones.py`, `motor.py`). Referencia: rama **`vivo-camara`** (commit `5b500b4`, futura 2.0.0),
+  porque solo ella tiene `autocalibracion.py` y `roi.py`; el algoritmo de conteo es el de
+  `algoritmo-v1` (mismos conteos: m4 198, m8 495, m21 986). No hay PDF de clase: la «diapositiva» de
+  referencia es el código. Las reseñas de `Paper/Review/` (Li 2020, Cui 2025) solo para el contexto de
+  la lección 1; no se transcriben ni se suben.
+- **Dataset:** FCDataZJU, Zhou, Jialong (2022), figshare,
+  <https://doi.org/10.6084/m9.figshare.21601548.v2>, licencia **CC BY 4.0**. Local en
+  `Fish_Counter_v02/21601548/FCDataZJU/` (`MicropterusSalmoides/{200,500,800,1000}` y
+  `CarassiusAuratus/{500,805,879}`; cada uno con `videos/`, `images/<video>/<n>.jpg` 1280×720 y
+  `labels/<video>/<n>.xml` con cajas VOC).
+- **Público y nivel:** estudiantes de ingeniería (mecatrónica) con Python básico; intermedio.
+- **Idioma:** español.
+
+## Idea del curso
+
+Cada lección es **una etapa del contador real**, en el mismo orden que `core/motor.py`:
+imagen → campo plano → suavizado → umbral → apertura → componentes → estáticos → separación →
+tracking → oclusiones → conteo. Al final del curso el estudiante ha construido, pieza a pieza, una
+versión didáctica del contador y sabe por qué cada parámetro del perfil (`umbral`, `area_min`,
+`solidez_libre`, `razon`…) tiene el valor que tiene.
+
+## Decisiones tomadas (aprobadas por Mel el 2026-12-01)
+
+- **13 lecciones**, en cuatro partes (abajo).
+- **Solo técnicas clásicas**, como el proyecto («Solución A»: sin CNN ni YOLO). La lección 1 explica por
+  qué, con las reseñas como contexto.
+- **Imágenes reales de FCDataZJU** donde la lección lo aproveche (Mel, 2026-12-01). Es CC BY 4.0: se
+  pueden publicar con atribución. Reglas:
+  - Solo **cuadros sueltos o recortes** elegidos por un script (`materiales/escena.py`), nunca el
+    dataset ni videos completos. Pocos cuadros, optimizados con `<Figure>`.
+  - Cada figura con un cuadro del dataset lleva en el `caption` «Cuadro de FCDataZJU (Zhou, 2022),
+    CC BY 4.0». La ficha del curso y la lección 1 tienen la cita completa con el DOI. Indicar si la imagen
+    fue modificada (recortada, umbralizada…).
+  - Los scripts descargables leen el dataset desde una ruta que el estudiante configura (con el enlace
+    de descarga), no lo incluyen.
+  - **Matrices pequeñas sintéticas** (8×8, recortes de 12×12) para las cuentas a mano, porque un cuadro
+    real no se puede seguir píxel a píxel; cuando sea posible, el recorte sale de un cuadro real.
+- **Enlaces al repositorio del contador:** cada lección enlaza el archivo y la función de su etapa en
+  GitHub, fijados a la rama `vivo-camara` mientras no se publique la 2.0.0; después, a la etiqueta
+  `v2.0.0` (pendiente: cambiar los enlaces cuando exista).
+- **Notación de OpenCV y del código:** imagen $f(x, y)$ con $x$ = columna (hacia la derecha) e
+  $y$ = fila (hacia abajo); en NumPy `f[y, x]`. Gris en $[0, 255]$; binaria en $\{0, 1\}$ con
+  **1 = pez** (umbralización inversa: pez oscuro sobre fondo claro).
+- **Nombres de los parámetros** iguales a los del perfil (`nivel`, `umbral`, `apertura`, `area_min`,
+  `solidez_libre`, `hueco_max`, `razon`, `cima_min`…), para que el curso sirva de manual del contador.
+- **Código didáctico, no el del contador:** cada lección implementa la técnica en pocas líneas (NumPy
+  primero, luego la función de OpenCV equivalente) y compara con el resultado de OpenCV. El código
+  optimizado del contador (bisección de niveles, bloques de filas, estáticos «holgados») queda fuera.
+- **Tracking:** se enlaza con los cursos del filtro de Bayes y de Kalman (predicción + corrección,
+  verosimilitud gaussiana) en vez de repetirlos.
+- Fuera del curso: interfaz Qt, Raspberry Pi y cámara en vivo, rendimiento (quizá un anexo al final).
+
+## Ejemplo común
+
+Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
+
+- **Video de referencia** de FCDataZJU (lubina, carpeta `200`, p. ej. `m4`: 200 peces, cuenta 198):
+  un cuadro vacío para el fondo, un cuadro con un pez aislado, uno con peces en contacto y una
+  secuencia corta para tracking. El script fija qué cuadros (número de video y de cuadro) y los
+  recorta/reduce para el sitio. Las cajas de `labels/` sirven de verdad de terreno.
+- **Matriz de juguete 8×8** para las cuentas a mano (umbral, erosión, etiquetado, distancia).
+- Parámetros con los valores de `canal_fcdatazju` + `pez_lubina` (`nivel` = 200, `gauss` = 3,
+  `fondo_cuadros` = 60, `umbral` = 146, `apertura` = 3, `area_min` = 350, `solidez_libre` = 0,94,
+  `razon` = 0,88, `cima_min` = 7,5): los mismos del contador, porque los cuadros son 1280×720 reales.
+
+## Temario aprobado
+
+| # | Lección (archivo) | Contenido | Fuente (contador) | Estado |
+|---|---|---|---|---|
+| **Parte 1** | **La imagen y su preparación** | | | |
+| 1 | `01-imagen-digital.mdx` | El problema (contar truchas en un canal), por qué sin IA; el dataset FCDataZJU; imagen como matriz, píxel, coordenadas, luminancia Y desde BGR, histograma, ROI (a mano y automática con el fondo vacío) y giro de 90° / cambio de escala a 1280×720 | README, `segmentacion.recortar`, `roi.detectar`, `perfil.fx/fy` | pendiente |
+| 2 | `02-campo-plano.mdx` | Retroiluminación no uniforme; fondo por **mediana temporal** (por qué la mediana y no la media cuando pasa un pez); ganancia nivel/fondo; saturación a 255 | `ganancia`, `campo_plano` | pendiente |
+| 3 | `03-filtrado.mdx` | Ruido; **convolución** y correlación; kernel gaussiano 3×3 separable; bordes de la imagen | `suavizar` | pendiente |
+| **Parte 2** | **Segmentación** | | | |
+| 4 | `04-umbralizacion.mdx` | Umbral global inverso (pez si $g < 146$; en OpenCV, `THRESH_BINARY_INV` con 145); elegirlo con el histograma (fondo en 200, pez < 146); Otsu como comparación; qué pasa si cambia la exposición (interactivo: deslizador de umbral) | `umbralizar`, README nivel 2 | pendiente |
+| 5 | `05-morfologia.mdx` | Elemento estructurante (el del contador: elipse 3×3 de OpenCV); erosión, dilatación, **apertura** y cierre; quitar ruido sin perder el pez (interactivo en la matriz 8×8) | `abrir` | pendiente |
+| 6 | `06-componentes.mdx` | Conectividad 4 y 8 (el contador usa 4 para las manchas y 8 para las cimas: por qué); **etiquetado en dos pasadas** (unión-búsqueda); área y caja; `area_min`; **supresión de estáticos** por persistencia temporal | `componentes`, `Estaticos` | pendiente |
+| **Parte 3** | **Separar peces que se tocan** | | | |
+| 7 | `07-forma.mdx` | Contorno, envolvente convexa, **solidez**; relleno de huecos (brillos que crean cuellos falsos) | `solidez`, `rellenar_huecos` | pendiente |
+| 8 | `08-distancia.mdx` | **Transformada de distancia** (euclidiana, chamfer, máscara 5×5 de OpenCV); promedio en tres umbrales; cortes en el borde de la ROI | `campo_distancia` | pendiente |
+| 9 | `09-persistencia.mdx` | Barrido de niveles: nacimiento y fusión de **cimas**, `razon` y `cima_min` (persistencia topológica); reparto por **crecimiento de regiones**; por qué no `cv2.watershed` (el defecto del prototipo). Animación Manim del «agua que baja» | `cimas_completo`, `repartir` | pendiente |
+| **Parte 4** | **Del cuadro al video: seguir y contar** | | | |
+| 10 | `10-movimiento.mdx` | Modelo de movimiento: salto polinomial en (x, y), residuo **AR(1)**, incertidumbre que crece con los pasos; ajuste por **mínimos cuadrados** (calibración) y votación de desplazamientos (calibración automática) | `_prediccion`, `perfil.salto`, `calibracion`, `autocalibracion` | pendiente |
+| 11 | `11-asociacion.mdx` | **Razón de verosimilitudes** «mismo pez» vs «salió uno y entró otro»; colas pesadas (mezcla de gaussianas); **algoritmo húngaro** con un ejemplo 3×3 a mano | `_puntaje`, `paso` | pendiente |
+| 12 | `12-conteo.mdx` | Pistas nuevas, perdidas y terminadas; confirmación con ≥ 2 vistas; **recuperación de oclusiones**; métricas (error total, error medio por video, compensación) y validación honesta (sobreajuste a FCDataZJU) | `motor`, `oclusiones`, README «Resultados y límites» | pendiente |
+| 13 | `13-practica.mdx` | Práctica: el contador didáctico completo en Python + OpenCV sobre un video de FCDataZJU; comparar con el conteo real; ajustar un parámetro y ver qué cambia | — | pendiente |
+
+Posibles `optional: true`: la deducción del etiquetado por unión-búsqueda (6), la máscara chamfer (8)
+y la calibración por mínimos cuadrados (10).
+
+Estados: pendiente → escrita → revisada por Mel → publicada.
+
+## Interactivos y animaciones previstos
+
+- `ThresholdLab`: deslizador de umbral sobre un cuadro real con su histograma (lecciones 4 y 6).
+- `MorphGrid`: matriz 8×8 editable con erosión / dilatación / apertura paso a paso (lección 5).
+- `PersistenceDemo`: el nivel baja y las cimas nacen y se funden (lección 9).
+- Manim: portada del curso; la mediana temporal limpiando el fondo (2); el barrido de niveles (9);
+  predicción + asociación húngara en tres cuadros (11).
+
+## Pendientes y notas para la próxima sesión
+
+- **Entorno:** el entorno `manim` del VPS no tiene OpenCV. Antes de la lección 1:
+  `~/.local/micromamba/envs/manim/bin/pip install opencv-python-headless scipy` (comprobar que
+  `getStructuringElement(MORPH_ELLIPSE, (3, 3))` da la cruz, como se supone en la lección 5).
+- Elegir los cuadros de FCDataZJU en `escena.py` (vacío, pez aislado, peces en contacto, secuencia).
+- Crear `src/content/cursos/procesamiento-imagenes/curso.md` (`status: borrador`, cita del dataset),
+  `materiales/escena.py` y la lección 1.
+- Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.
