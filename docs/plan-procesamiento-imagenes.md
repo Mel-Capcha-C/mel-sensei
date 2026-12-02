@@ -1,7 +1,7 @@
 # Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
 
 - **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
-- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 y 2 escritas (2026-12-01).
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 3 escritas (2026-12-01).
 - **Fuentes:** el contador de peces de Mel, repositorio público
   <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
   `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
@@ -83,7 +83,7 @@ Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 | **Parte 1** | **La imagen y su preparación** | | | |
 | 1 | `01-imagen-digital.mdx` | El problema (contar truchas en un canal), por qué sin IA; el dataset FCDataZJU; imagen como matriz, píxel, coordenadas, luminancia Y desde BGR, histograma, ROI (a mano y automática con el fondo vacío) y giro de 90° / cambio de escala a 1280×720 | README, `segmentacion.recortar`, `roi.detectar`, `perfil.fx/fy` | escrita (falta revisión de Mel) |
 | 2 | `02-campo-plano.mdx` | Retroiluminación no uniforme; fondo por **mediana temporal** (por qué la mediana y no la media cuando pasa un pez); ganancia nivel/fondo; saturación a 255 | `ganancia`, `campo_plano` | escrita (falta revisión de Mel) |
-| 3 | `03-filtrado.mdx` | Ruido; **convolución** y correlación; kernel gaussiano 3×3 separable; bordes de la imagen | `suavizar` | pendiente |
+| 3 | `03-filtrado.mdx` | Ruido; **convolución** y correlación; kernel gaussiano 3×3 separable; bordes de la imagen | `suavizar` | escrita (falta revisión de Mel) |
 | **Parte 2** | **Segmentación** | | | |
 | 4 | `04-umbralizacion.mdx` | Umbral global inverso (pez si $g < 146$; en OpenCV, `THRESH_BINARY_INV` con 145); elegirlo con el histograma (fondo en 200, pez < 146); Otsu como comparación; qué pasa si cambia la exposición (interactivo: deslizador de umbral) | `umbralizar`, README nivel 2 | pendiente |
 | 5 | `05-morfologia.mdx` | Elemento estructurante (el del contador: elipse 3×3 de OpenCV); erosión, dilatación, **apertura** y cierre; quitar ruido sin perder el pez (interactivo en la matriz 8×8) | `abrir` | pendiente |
@@ -132,5 +132,9 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
 - **Animación `MedianaTemporal`** (lección 2, 32 s, 2026-12-01): las 60 muestras del píxel (75, 491), la
   media, el ordenamiento y la mediana (puestos 30 y 31). Código en `materiales/animaciones_manim.py`
   (datos copiados de la salida de `escena.py`), video en `public/cursos/procesamiento-imagenes/videos/`.
-- Siguiente: lección 3 (filtrado: convolución, gaussiano 3×3).
+- **Lección 3 escrita** (2026-12-01): con σ = 0 y tamaño 3, OpenCV usa el núcleo fijo [1, 2, 1]/4 (no la
+  gaussiana muestreada) y redondea las mitades hacia arriba (floor(x + 0.5)). En el cuadro 300 el
+  suavizado casi no baja el ruido del fondo (2.88 → 2.81: no es ruido independiente) pero sí las manchas
+  bajo 146 (27 → 10; menores de 10 px, 21 → 5). La lección lo cuenta así.
+- Siguiente: lección 4 (umbral: histograma, Otsu, interactivo `ThresholdLab`).
 - Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.

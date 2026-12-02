@@ -253,6 +253,94 @@ def leccion2(d, figuras):
     return dict(F=F, plano=plano)
 
 
+# --- Lección 3: filtrado ------------------------------------------------------
+GAUSS = 3                         # tamaño del núcleo gaussiano (canal_fcdatazju)
+RECORTE3 = (slice(470, 570), slice(740, 900))    # cola de un pez en la ROI (filas, columnas)
+
+
+def suavizar_numpy(img):
+    """Núcleo [1 2 1; 2 4 2; 1 2 1]/16 con bordes reflejados como OpenCV (BORDER_REFLECT_101)."""
+    K = np.array([[1, 2, 1], [2, 4, 2], [1, 2, 1]]) / 16
+    P = np.pad(img.astype(float), 1, mode="reflect")          # reflect de NumPy = REFLECT_101
+    h, w = img.shape
+    acc = sum(K[i, j] * P[i:i + h, j:j + w] for i in range(3) for j in range(3))
+    return np.floor(acc + 0.5).astype(np.uint8), acc         # OpenCV redondea las mitades hacia arriba
+
+
+def manchas(binaria):
+    n, _, st, _ = cv2.connectedComponentsWithStats(binaria.astype(np.uint8), connectivity=4)
+    return st[1:, 4]
+
+
+def leccion3(d2, roi, F, figuras):
+    plano = d2["plano"]
+    titulo("Lección 3: el núcleo gaussiano de OpenCV")
+    k = cv2.getGaussianKernel(GAUSS, 0).ravel()
+    print(f"cv2.getGaussianKernel({GAUSS}, 0) = {k.tolist()}  (núcleo fijo de OpenCV para tamaño ≤ 7 y σ = 0)")
+    print(f"con σ = 0.8 muestreado sería {np.round(cv2.getGaussianKernel(GAUSS, 0.8).ravel(), 4).tolist()}")
+    K2 = np.outer(k, k)
+    print(f"núcleo 2D = k·kᵀ = \n{(K2 * 16).astype(int)} / 16   suma = {K2.sum():.0f}")
+    var = float(np.sum(k * np.array([-1, 0, 1]) ** 2))
+    print(f"varianza de [1/4, 1/2, 1/4] = {var}  → σ = {np.sqrt(var):.3f} px")
+
+    titulo("Lección 3: un píxel a mano")
+    s = cv2.GaussianBlur(plano, (GAUSS, GAUSS), 0)
+    s_np, acc = suavizar_numpy(plano)
+    print(f"NumPy frente a cv2.GaussianBlur: iguales en {np.mean(s_np == s):.2%} de los píxeles")
+    print(f"con np.rint (redondeo a par) serían iguales en {np.mean(np.rint(acc) == s):.2%}")
+    x, y = 874, 251                                  # borde superior del pez (cuadro (940, 287))
+    v = plano[y - 1:y + 2, x - 1:x + 2].astype(int)
+    print(f"vecindad 3×3 de plano en ROI ({x}, {y}):\n{v}")
+    pesos = (K2 * 16).astype(int)
+    print(f"suma ponderada = {int((v * pesos).sum())} / 16 = {(v * pesos).sum() / 16:.3f} → {s[y, x]}")
+    filas = (v * np.array([1, 2, 1])).sum(axis=1) / 4
+    print(f"separable: filas → {filas.tolist()}; columna → ({filas[0]} + 2·{filas[1]} + {filas[2]})/4 = "
+          f"{(filas[0] + 2 * filas[1] + filas[2]) / 4:.3f}")
+    print(f"multiplicaciones por píxel: 2D = 9, separable = 6; en la ROI: "
+          f"{9 * plano.size:,} frente a {6 * plano.size:,}")
+
+    titulo("Lección 3: el borde de la imagen")
+    c = plano[:2, :2].astype(int)
+    print(f"plano[0:2, 0:2] = {c.tolist()}")
+    vec = c[np.ix_([1, 0, 1], [1, 0, 1])]
+    print(f"vecindad reflejada de (0, 0):\n{vec}\n  suma = {(vec * pesos).sum()} / 16 = "
+          f"{(vec * pesos).sum() / 16:.2f} → {s[0, 0]}")
+    fila = [7, 5, 3, 1]
+    print(f"REFLECT_101 de la fila {fila}: … {fila[2]}, {fila[1]} | {fila} | {fila[-2]}, {fila[-3]} …")
+
+    titulo("Lección 3: efecto en la imagen")
+    fondo = ~(roi < F - 40)
+    print(f"desviación del fondo: plano {plano[fondo].std():.2f}  suavizado {s[fondo].std():.2f}")
+    rng = np.random.default_rng(0)
+    z = rng.normal(200, 2.9, (500, 500)).astype(np.float32)
+    print(f"ruido independiente σ = {z.std():.2f} → suavizado {cv2.GaussianBlur(z, (3, 3), 0).std():.2f} "
+          f"(teoría: × √(36/256) = × {np.sqrt(36 / 256):.3f})")
+    for nombre, img in (("plano", plano), ("suavizado", s)):
+        a = manchas(img < UMBRAL)
+        print(f"{nombre:10}: < {UMBRAL}: {(img < UMBRAL).sum():,}  manchas: {len(a)}  "
+              f"de menos de 10 px: {(a < 10).sum()}  peces (≥ 300 px): {sorted(a[a >= 300].tolist())}")
+    r = RECORTE3
+    for nombre, img in (("plano", plano), ("suavizado", s)):
+        a = manchas(img[r] < UMBRAL)
+        print(f"recorte de la cola ({nombre}): {len(a)} manchas, áreas {sorted(a.tolist())}")
+
+    titulo("Lección 3: ejercicios")
+    for m in ([[200, 200, 200], [200, 120, 200], [200, 200, 200]], [[200, 200, 200], [200, 200, 200], [80, 80, 80]]):
+        m = np.array(m)
+        f1 = (m * np.array([1, 2, 1])).sum(axis=1) / 4
+        print(f"{m.tolist()}: una pasada {(m * pesos).sum()}/16 = {(m * pesos).sum() / 16:g}; "
+              f"filas {f1.tolist()} → columna {(f1[0] + 2 * f1[1] + f1[2]) / 4:g}")
+    fila = np.array([50, 60, 90, 120])
+    ext = np.pad(fila, 2, mode="reflect")
+    print(f"fila {fila.tolist()} → extendida {ext.tolist()}; primero {(ext[1] + 2 * ext[2] + ext[3]) / 4:g}, "
+          f"último {(ext[-4] + 2 * ext[-3] + ext[-2]) / 4:g}")
+    print("cv2 en 1D:", cv2.GaussianBlur(fila.reshape(1, -1).astype(np.uint8), (3, 1), 0).ravel().tolist())
+
+    if figuras:
+        figuras_leccion3(figuras, plano, s)
+    return dict(suave=s)
+
+
 # --- Figuras -----------------------------------------------------------------
 TINTA, SUAVE, ACENTO, ORO, LINEA = "#1c1c2e", "#565a6e", "#1b7f9e", "#8a6a00", "#d8dbe6"
 CREDITO = "Cuadro 300 del video m4 de FCDataZJU (Zhou, 2022), CC BY 4.0"
@@ -457,6 +545,32 @@ def figuras_leccion2(carpeta, roi, F, G, plano, serie, es_pez, idx, xy):
     print(f"\nFiguras de la lección 2 guardadas en {carpeta}")
 
 
+def figuras_leccion3(carpeta, plano, s):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    estilo(plt)
+    carpeta = Path(carpeta)
+    r = RECORTE3
+    fig, axs = plt.subplots(2, 2, figsize=(10, 6.6))
+    for col, img, t in ((0, plano, "campo plano"), (1, s, "suavizado 3 × 3")):
+        axs[0, col].imshow(img[r], cmap="gray", vmin=0, vmax=255, interpolation="nearest")
+        axs[0, col].set_title(t, fontsize=11, color=TINTA)
+        b = img[r] < UMBRAL
+        axs[1, col].imshow(b, cmap="gray_r", vmin=0, vmax=1, interpolation="nearest")
+        axs[1, col].set_title(f"menor que {UMBRAL}: {len(manchas(b))} manchas", fontsize=11, color=TINTA)
+    for ax in axs.ravel():
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color(LINEA)
+    fig.tight_layout()
+    fig.savefig(carpeta / "suavizado-cola.png")
+    plt.close(fig)
+    print(f"\nFiguras de la lección 3 guardadas en {carpeta}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", default=os.environ.get("FCDATAZJU", "FCDataZJU"),
@@ -471,7 +585,8 @@ def main():
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     print(f"OpenCV {cv2.__version__}, NumPy {np.__version__}")
     d = leccion1(cap, total, args.figuras)
-    leccion2(d, args.figuras)
+    d2 = leccion2(d, args.figuras)
+    leccion3(d2, recorte(d["gris"]), d2["F"], args.figuras)
 
 
 if __name__ == "__main__":

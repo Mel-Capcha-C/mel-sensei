@@ -1,0 +1,267 @@
+---
+title: "Filtrado: el suavizado gaussiano"
+course: procesamiento-imagenes
+order: 3
+duration: 35
+description: "Antes de umbralizar, el contador promedia cada píxel con sus vecinos: la convolución con un núcleo gaussiano de 3 × 3."
+objectives:
+  - Calcular a mano el resultado de filtrar un píxel con un núcleo de 3 × 3.
+  - Distinguir convolución de correlación y saber cuándo dan lo mismo.
+  - Explicar por qué el núcleo gaussiano es separable y cuánto trabajo ahorra.
+  - Calcular un píxel del borde con la reflexión de OpenCV (BORDER_REFLECT_101).
+  - Explicar qué gana el contador al suavizar antes del umbral, y qué no gana.
+prerequisites:
+  - "Lección 2: fondo y campo plano"
+  - Sumas y productos de matrices pequeñas
+slides: procesamiento-imagenes/filtrado
+materials:
+  - title: escena.py
+    file: escena.py
+    description: "Calcula todos los números y figuras del curso. Necesita FCDataZJU: «python escena.py --datos ruta/a/FCDataZJU»."
+updated: 2026-12-01
+---
+
+## Por qué suavizar antes del umbral
+
+El umbral de la lección 4 decide **píxel por píxel**: si $g(x, y) < 146$, es pez. Un solo píxel con
+ruido, o el borde fino de una aleta, puede caer por debajo de 146 y aparecer como una mancha suelta de 1
+o 2 píxeles. En el cuadro 300 ya corregido con el campo plano hay **27 manchas** por debajo de 146, y
+**21** de ellas tienen menos de 10 píxeles: no son peces.
+
+La solución del contador es reemplazar cada píxel por un **promedio ponderado de sus vecinos** antes
+de umbralizar. Así la decisión ya no depende de un píxel aislado, sino de su vecindad. Es la etapa
+`suavizar` de
+[`segmentacion.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/segmentacion.py),
+una sola línea:
+
+```python
+cv2.GaussianBlur(img, (3, 3), 0)       # parámetro gauss = 3 del perfil canal_fcdatazju
+```
+
+## Filtrar con un núcleo
+
+Un **filtro lineal** se describe con una matriz pequeña de pesos, el **núcleo** (*kernel*) $h$. Para
+calcular el píxel de salida $(x, y)$ se centra el núcleo sobre ese píxel, se multiplica cada peso por el
+píxel que tiene debajo y se suma todo:
+
+$$
+\begin{aligned}
+s(x, y) &= \sum_{i=-1}^{1} \sum_{j=-1}^{1} h(i, j)\, g(x + i,\, y + j)
+\end{aligned} \tag{1}
+$$
+
+Después el núcleo se desliza al píxel siguiente y se repite, en toda la imagen.
+
+<Callout type="nota" title="Convolución y correlación">
+La ecuación (1) es una **correlación**. La **convolución** es lo mismo con el núcleo girado 180°:
+$s(x, y) = \sum_{i}\sum_{j} h(i, j)\, g(x - i,\, y - j)$. Si el núcleo es **simétrico** (igual al
+girarlo), como el gaussiano, las dos dan exactamente lo mismo. `cv2.filter2D` calcula la correlación;
+en los libros se habla casi siempre de convolución.
+</Callout>
+
+## El núcleo gaussiano de 3 × 3
+
+Un **núcleo gaussiano** da más peso al centro y menos a los vecinos, siguiendo una campana de Gauss.
+Con tamaño 3 y $\sigma = 0$, OpenCV no muestrea la campana: usa un núcleo fijo, el **binomial**
+$[1, 2, 1] / 4$ <Ayuda>cv2.getGaussianKernel(3, 0) devuelve [0.25, 0.5, 0.25]. Con σ = 0.8 muestreado sería [0.239, 0.522, 0.239], parecido pero no igual.</Ayuda>.
+En dos dimensiones es el producto de ese vector por sí mismo:
+
+$$
+h = \frac{1}{4}\begin{bmatrix} 1 \\ 2 \\ 1 \end{bmatrix} \cdot \frac{1}{4}\begin{bmatrix} 1 & 2 & 1 \end{bmatrix}
+= \frac{1}{16}\begin{bmatrix} 1 & 2 & 1 \\ 2 & 4 & 2 \\ 1 & 2 & 1 \end{bmatrix} \tag{2}
+$$
+
+- Los pesos suman $16/16 = 1$: un fondo parejo de 200 sigue valiendo 200.
+- El centro pesa 4/16, cada vecino de lado 2/16 y cada esquina 1/16.
+- Su desviación estándar es $\sigma = 0.707$ píxeles <Ayuda>Varianza de [1/4, 1/2, 1/4] alrededor del centro: (1/4)·(−1)² + (1/2)·0² + (1/4)·1² = 0.5, así que σ = √0.5 = 0.707.</Ayuda>:
+  mezcla solo con los vecinos inmediatos.
+
+**Ejemplo.** El píxel $(874, 251)$ de la ROI está en el borde superior del pez de la lección 1 (el
+$(940, 287)$ del cuadro). Su vecindad en la imagen corregida y el resultado:
+
+$$
+\begin{aligned}
+&\begin{bmatrix} 191 & 191 & 191 \\ 159 & 159 & 159 \\ 108 & 107 & 116 \end{bmatrix} \\
+&\longrightarrow\; \frac{2474}{16} = 154.625 \;\to\; 155
+\end{aligned}
+$$
+
+El píxel valía 159 y pasa a 155 <Ayuda>Fila de arriba: 1·191 + 2·191 + 1·191 = 764. Fila del medio: 2·159 + 4·159 + 2·159 = 1272. Fila de abajo: 1·108 + 2·107 + 1·116 = 438. Total: 764 + 1272 + 438 = 2474; 2474 / 16 = 154.625.</Ayuda>: se acerca a sus vecinos de abajo, más oscuros. OpenCV redondea las
+mitades **hacia arriba** ($\lfloor s + 0.5 \rfloor$); con `np.rint`, que redondea las mitades al número
+par, el 3.6 % de los píxeles saldría distinto.
+
+## Separable: dos pasadas de 1D
+
+Como el núcleo 2D es un producto de dos vectores, se puede aplicar en **dos pasadas**: primero
+$[1, 2, 1]/4$ a lo largo de cada fila y después a lo largo de cada columna. Con la vecindad del ejemplo:
+
+1. Filas: $(191 + 2 \cdot 191 + 191)/4 = 191$, $\;159$ y $(108 + 2 \cdot 107 + 116)/4 = 109.5$.
+2. Columna: $(191 + 2 \cdot 159 + 109.5)/4 = 154.625$, el mismo resultado.
+
+Cada píxel necesita 6 multiplicaciones en vez de 9: en la ROI de 1214 × 684 son 4 982 256 en lugar de
+7 473 384 <Ayuda>830 376 píxeles × 6 = 4 982 256; × 9 = 7 473 384.</Ayuda>. Con núcleos más grandes la
+ventaja crece: un núcleo de $n \times n$ cuesta $2n$ en vez de $n^2$. OpenCV lo aplica así.
+
+## El borde de la imagen
+
+En la primera fila o columna, parte del núcleo cae **fuera** de la imagen. OpenCV inventa esos píxeles
+**reflejando** la imagen sin repetir el píxel del borde (`BORDER_REFLECT_101`, el modo por defecto). En
+una fila $[7, 5, 3, 1]$:
+
+$$
+\dots,\ 3,\ 5 \;\big|\; 7,\ 5,\ 3,\ 1 \;\big|\; 3,\ 5,\ \dots
+$$
+
+**Ejemplo.** La esquina superior izquierda de la ROI corregida es
+$\begin{bmatrix} 190 & 188 \\ 193 & 192 \end{bmatrix}$. Reflejando la fila 1 arriba y la columna 1 a la
+izquierda, la vecindad de $(0, 0)$ es
+
+$$
+\begin{aligned}
+&\begin{bmatrix} 192 & 193 & 192 \\ 188 & 190 & 188 \\ 192 & 193 & 192 \end{bmatrix} \\
+&\longrightarrow\; \frac{3052}{16} = 190.75 \;\to\; 191
+\end{aligned}
+$$
+
+La esquina pasa de 190 a 191 <Ayuda>Esquinas: 4 × 1 × 192 = 768. Lados: 2·193 + 2·188 + 2·188 + 2·193 = 1524. Centro: 4 × 190 = 760. Total: 768 + 1524 + 760 = 3052.</Ayuda>: casi no cambia, porque sus vecinos se le parecen.
+
+## Qué gana el contador
+
+<Figure
+  src="procesamiento-imagenes/imagenes/suavizado-cola.png"
+  alt="Arriba, la cola de un pez antes y después del suavizado: casi iguales, la segunda un poco más borrosa. Abajo, en negro, los píxeles menores que 146: antes, la punta de la cola se rompe en cuatro puntos sueltos y hay un hueco claro dentro del pez; después queda un solo punto y el pez sin hueco."
+  caption="La cola de un pez del cuadro 300 (filas 470–569 y columnas 740–899 de la ROI), antes y después del suavizado, y sus píxeles menores que 146. Cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0, recortado, corregido, suavizado y umbralizado."
+/>
+
+| Cuadro 300 (ROI) | Menores que 146 | Manchas | De menos de 10 px |
+|---|---|---|---|
+| Campo plano | 16 751 | 27 | 21 |
+| Suavizado | 16 585 | 10 | 5 |
+
+- La punta fina de la cola se rompía en puntos sueltos; tras el suavizado queda uno.
+- Un hueco claro dentro del pez se rellena.
+- Los peces casi no cambian: sus áreas bajan menos de un 1 % (de 3688 a 3664 píxeles el mayor de los
+  peces sueltos) <Ayuda>Áreas de los peces (manchas de 300 px o más) antes: 2457, 3275, 3688 y 7260 (los dos pegados a la pared); después: 2440, 3215, 3664 y 7243.</Ayuda>.
+
+Las 5 manchas pequeñas que quedan las borrará la **apertura** de la lección 5.
+
+<Callout type="cuidado" title="Lo que el suavizado no arregla">
+Con ruido **independiente** de un píxel a otro, este núcleo bajaría la desviación del fondo a un tercio
+(de 2.90 a 1.09 en una prueba con ruido simulado) <Ayuda>Para ruido independiente, la desviación se multiplica por √(suma de los pesos al cuadrado) = √(36/256) = 0.375.</Ayuda>.
+En el cuadro 300 apenas baja, de 2.88 a 2.81. Las variaciones que quedan en el fondo después del campo
+plano no son de un píxel: son manchas de varios píxeles (bloques de la compresión, restos de la
+iluminación), y un promedio de 3 × 3 no las alcanza. El suavizado quita lo **fino**, no lo grueso.
+</Callout>
+
+## En código
+
+```python title="filtrado.py"
+import cv2
+import numpy as np
+
+# plano: la ROI corregida de la lección 2 (uint8)
+s = cv2.GaussianBlur(plano, (3, 3), 0)
+
+# Lo mismo a mano: suma de 9 copias desplazadas de la imagen
+K = np.array([[1, 2, 1], [2, 4, 2], [1, 2, 1]]) / 16
+P = np.pad(plano.astype(float), 1, mode="reflect")   # "reflect" de NumPy = REFLECT_101
+h, w = plano.shape
+acc = sum(K[i, j] * P[i:i + h, j:j + w] for i in range(3) for j in range(3))
+s_np = np.floor(acc + 0.5).astype(np.uint8)          # redondeo de OpenCV
+print((s_np == s).all())                             # True
+print(plano[251, 874], s[251, 874])                  # 159 155
+```
+
+En vez de recorrer la imagen píxel a píxel con dos bucles, se suman **9 copias desplazadas** de toda la
+imagen, cada una por su peso: NumPy hace el trabajo de los bucles.
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="¿Por qué los pesos del núcleo suman 1?"
+  options={[
+    'Para que el resultado sea un número entero',
+    'Para que una zona pareja conserve su valor: un fondo de 200 sigue valiendo 200',
+    'Para que el filtro sea separable',
+    'Para que el núcleo sea simétrico',
+  ]}
+  answer={1}
+  explanation="Si todos los vecinos valen 200, la salida es 200 × (suma de los pesos). Con suma 1, el fondo no se aclara ni se oscurece; solo cambian los píxeles distintos de sus vecinos."
+/>
+
+<Quiz
+  question="¿Cuándo dan lo mismo la convolución y la correlación?"
+  options={[
+    'Siempre',
+    'Cuando el núcleo es simétrico, es decir, igual al girarlo 180°',
+    'Cuando la imagen es en gris',
+    'Solo en los bordes de la imagen',
+  ]}
+  answer={1}
+  explanation="La convolución usa el núcleo girado 180°. Si el núcleo no cambia al girarlo, como [1 2 1; 2 4 2; 1 2 1]/16, las dos operaciones son iguales."
+/>
+
+<Quiz
+  question="En el cuadro 300, ¿qué consigue sobre todo el suavizado de 3 × 3 antes del umbral?"
+  options={[
+    'Bajar mucho el ruido del fondo',
+    'Quitar casi todas las manchas sueltas de pocos píxeles',
+    'Separar los peces que se tocan',
+    'Corregir las esquinas oscuras',
+  ]}
+  answer={1}
+  explanation="Las manchas pasan de 27 a 10 y las de menos de 10 píxeles, de 21 a 5. El ruido del fondo casi no cambia (2.88 → 2.81) porque sus variaciones son más grandes que 3 × 3. Las esquinas ya las corrigió el campo plano."
+/>
+
+**Ejercicio 1.** Suaviza a mano el píxel central de esta vecindad con el núcleo (2):
+
+$$
+\begin{bmatrix} 200 & 200 & 200 \\ 200 & 120 & 200 \\ 200 & 200 & 200 \end{bmatrix}
+$$
+
+¿Queda por debajo de 146? ¿Qué le pasa a un pez de un solo píxel?
+
+<details>
+<summary>Mostrar solución</summary>
+
+Los 8 vecinos valen 200 y pesan $16 - 4 = 12$ dieciseisavos; el centro pesa 4:
+
+$$
+\frac{12 \cdot 200 + 4 \cdot 120}{16} = \frac{2400 + 480}{16} = 180
+$$
+
+$180 \geq 146$: el píxel deja de pasar el umbral. Un punto oscuro aislado se diluye entre sus vecinos;
+por eso el suavizado borra manchas sueltas. Un pez de verdad tiene cientos de píxeles oscuros juntos y
+sus píxeles interiores no cambian.
+</details>
+
+**Ejercicio 2.** Aplica el núcleo en dos pasadas (filas y después columna) a esta vecindad y comprueba
+que da lo mismo que en una pasada:
+
+$$
+\begin{bmatrix} 200 & 200 & 200 \\ 200 & 200 & 200 \\ 80 & 80 & 80 \end{bmatrix}
+$$
+
+<details>
+<summary>Mostrar solución</summary>
+
+- Filas: $(200 + 400 + 200)/4 = 200$, $200$ y $(80 + 160 + 80)/4 = 80$.
+- Columna: $(200 + 2 \cdot 200 + 80)/4 = 680/4 = 170$.
+- En una pasada: fila de arriba $4 \cdot 200 = 800$, del medio $8 \cdot 200 = 1600$, de abajo
+  $4 \cdot 80 = 320$; total $2720/16 = 170$. Igual.
+</details>
+
+**Ejercicio 3.** En una fila $[50, 60, 90, 120]$, escribe los dos píxeles que inventa
+`BORDER_REFLECT_101` a cada lado y suaviza en 1D (con $[1, 2, 1]/4$) el primer y el último píxel.
+
+<details>
+<summary>Mostrar solución</summary>
+
+La fila extendida es $\dots, 90, 60 \mid 50, 60, 90, 120 \mid 90, 60, \dots$
+
+- Primero: $(60 + 2 \cdot 50 + 60)/4 = 220/4 = 55$.
+- Último: $(90 + 2 \cdot 120 + 90)/4 = 420/4 = 105$.
+
+Al reflejar sin repetir el borde, el vecino que falta se copia del otro lado: el píxel del borde se
+promedia con su único vecino real, que cuenta dos veces.
+</details>
