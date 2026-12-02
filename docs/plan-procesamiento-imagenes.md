@@ -1,7 +1,7 @@
 # Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
 
 - **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
-- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 4 escritas (2026-12-01).
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 5 escritas (2026-12-01).
 - **Fuentes:** el contador de peces de Mel, repositorio público
   <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
   `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
@@ -86,7 +86,7 @@ Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 | 3 | `03-filtrado.mdx` | Ruido; **convolución** y correlación; kernel gaussiano 3×3 separable; bordes de la imagen | `suavizar` | escrita (falta revisión de Mel) |
 | **Parte 2** | **Segmentación** | | | |
 | 4 | `04-umbralizacion.mdx` | Umbral global inverso (pez si $g < 146$; en OpenCV, `THRESH_BINARY_INV` con 145); elegirlo con el histograma (fondo en 200, pez < 146); Otsu como comparación; qué pasa si cambia la exposición (interactivo: deslizador de umbral) | `umbralizar`, README nivel 2 | escrita (falta revisión de Mel) |
-| 5 | `05-morfologia.mdx` | Elemento estructurante (el del contador: elipse 3×3 de OpenCV); erosión, dilatación, **apertura** y cierre; quitar ruido sin perder el pez (interactivo en la matriz 8×8) | `abrir` | pendiente |
+| 5 | `05-morfologia.mdx` | Elemento estructurante (el del contador: elipse 3×3 de OpenCV); erosión, dilatación, **apertura** y cierre; quitar ruido sin perder el pez (interactivo en la matriz 8×8) | `abrir` | escrita (falta revisión de Mel) |
 | 6 | `06-componentes.mdx` | Conectividad 4 y 8 (el contador usa 4 para las manchas y 8 para las cimas: por qué); **etiquetado en dos pasadas** (unión-búsqueda); área y caja; `area_min`; **supresión de estáticos** por persistencia temporal | `componentes`, `Estaticos` | pendiente |
 | **Parte 3** | **Separar peces que se tocan** | | | |
 | 7 | `07-forma.mdx` | Contorno, envolvente convexa, **solidez**; relleno de huecos (brillos que crean cuellos falsos) | `solidez`, `rellenar_huecos` | pendiente |
@@ -143,6 +143,10 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
   «pez»); con un 20 % menos de luz, 65 manchas; con un 30 % menos, todo el canal.
 - `escena.py` ahora se ejecuta con `--figuras src/content/cursos/procesamiento-imagenes/imagenes --web
   public/cursos/procesamiento-imagenes/datos`.
-- Siguiente: lección 5 (morfología: elemento estructurante, erosión, dilatación, apertura; interactivo
-  `MorphGrid` en una matriz 8×8).
+- **Lección 5 escrita** (2026-12-01) con el interactivo `MorphGrid`: matriz de juguete de **11 × 10** (no
+  8 × 8: en 8 × 8 la apertura borraba casi todo el pez) con un pez con hueco, una cola de 1 px y un punto;
+  bordes como OpenCV (fuera = 1 al erosionar, 0 al dilatar). Probado en escritorio y celular. Cuadro 300:
+  la apertura deja 4 manchas de pez (10 → 4) y quita 56 píxeles.
+- Siguiente: lección 6 (componentes conexos: conectividad 4 y 8, etiquetado en dos pasadas, `area_min`,
+  supresión de estáticos).
 - Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.

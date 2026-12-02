@@ -66,6 +66,7 @@ rutas relativas sin `/` inicial (`videos/x.mp4`). KaTeX está fijado a la versi�
 | `<NormalDemo />` · `<EllipseLab />` | aplicaciones de la normal y de gaussianas 2D / Y = AX |
 | `<BayesCorridorDemo />` · `<DynamicBayesNet />` | aplicación del corredor y red bayesiana dinámica |
 | `<ThresholdLab src="cursos/<curso>/datos/x.png" value otsu alt caption />` | umbral sobre una imagen real en gris (`public/`), con histograma y conteo de manchas |
+| `<MorphGrid pattern={`…`} op="apertura" />` | matriz binaria editable (`#` = 1) con erosión, dilatación, apertura y cierre |
 
 Ejercicios con solución oculta: `<details><summary>Mostrar solución</summary> … </details>`.
 

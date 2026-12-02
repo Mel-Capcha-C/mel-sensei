@@ -1,0 +1,270 @@
+---
+title: "Morfología: erosión, dilatación y apertura"
+course: procesamiento-imagenes
+order: 5
+duration: 35
+description: "Operaciones sobre imágenes binarias con un elemento estructurante: la apertura borra las manchas pequeñas sin cambiar los peces."
+objectives:
+  - Calcular a mano la erosión y la dilatación de una imagen binaria con un elemento estructurante.
+  - Explicar qué conserva y qué borra una apertura, y qué rellena un cierre.
+  - Comparar el elemento en cruz del contador con el cuadrado de 3 × 3.
+  - Medir el efecto de la apertura en un cuadro real.
+prerequisites:
+  - "Lección 4: umbralización"
+slides: procesamiento-imagenes/morfologia
+materials:
+  - title: escena.py
+    file: escena.py
+    description: "Calcula todos los números y figuras del curso. Necesita FCDataZJU: «python escena.py --datos ruta/a/FCDataZJU»."
+updated: 2026-12-01
+---
+
+## Las manchas que quedan
+
+Después del umbral, el cuadro 300 tiene **10 manchas**: los 4 peces (uno de ellos, en realidad, dos
+peces pegados a la pared) y **6 manchas de 1 a 10 píxeles**: puntas de cola sueltas, ruido y restos del
+borde. Antes de contar, el contador las borra con una **apertura morfológica** (etapa `abrir` de
+[`segmentacion.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/segmentacion.py),
+parámetro `apertura` = 3 del perfil `pez_lubina`):
+
+```python
+k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+cv2.morphologyEx(b, cv2.MORPH_OPEN, k)
+```
+
+La **morfología matemática** trabaja con la **forma** de las manchas, no con sus grises. Todas sus
+operaciones se construyen con dos piezas: la erosión y la dilatación.
+
+## El elemento estructurante
+
+Un **elemento estructurante** $B$ es una plantilla pequeña: el conjunto de vecinos que se miran
+alrededor de cada píxel. La «elipse» de 3 × 3 de OpenCV es, en realidad, una **cruz**:
+
+$$
+B = \begin{bmatrix} 0 & 1 & 0 \\ 1 & 1 & 1 \\ 0 & 1 & 0 \end{bmatrix}
+$$
+
+el píxel y sus 4 vecinos de lado. Es el mismo vecindario de la conectividad 4 que usaremos en la
+lección 6.
+
+## Erosión
+
+La **erosión** deja un píxel en 1 solo si **todos** los píxeles bajo el elemento son 1:
+
+$$
+(b \ominus B)(x, y) = \min_{(i, j) \in B} b(x + i,\, y + j) \tag{1}
+$$
+
+Dicho de otro modo: el píxel sobrevive si la cruz centrada en él **cabe entera** dentro del objeto. Las
+manchas adelgazan un píxel por cada lado y las de 1 o 2 píxeles de ancho desaparecen.
+
+Usaremos una matriz de juguete de 11 × 10: un pez con un **hueco** de un píxel, una **cola fina** de un
+píxel de ancho y un **punto suelto**.
+
+- En $(5, 4)$ la cruz ve $(5, 4)$, $(4, 4)$, $(6, 4)$, $(5, 3)$ y $(5, 5)$: todos valen 1, así que queda 1.
+- En $(6, 4)$ la cruz ve el hueco $(6, 5)$, que vale 0: el píxel se borra.
+
+La erosión deja solo **8** de los 29 píxeles. El punto y la cola desaparecen, pero el pez también queda
+casi borrado.
+
+<Callout type="nota" title="Fuera de la imagen">
+Al erosionar, OpenCV cuenta los píxeles de fuera de la imagen como 1: un objeto que toca el borde no se
+erosiona por ese lado. Al dilatar, los cuenta como 0. Es lo que hace la aplicación de abajo.
+</Callout>
+
+## Dilatación
+
+La **dilatación** es lo contrario: un píxel vale 1 si **alguno** de los píxeles bajo el elemento es 1.
+
+$$
+(b \oplus B)(x, y) = \max_{(i, j) \in B} b(x + i,\, y + j) \tag{2}
+$$
+
+(Para un elemento simétrico como la cruz, esta fórmula es exacta.) Las manchas engordan un píxel por cada
+lado: en $(2, 1)$, que era fondo, la cruz alcanza el punto suelto $(1, 1)$ y el píxel pasa a 1. En la
+matriz de juguete, la dilatación lleva los 29 píxeles a **56**.
+
+## Apertura y cierre
+
+Ni la erosión ni la dilatación solas sirven: una borra demasiado y la otra engorda todo. Combinadas en
+los dos órdenes posibles dan dos operaciones muy útiles:
+
+$$
+\begin{aligned}
+\text{apertura:}\quad b \circ B &= (b \ominus B) \oplus B \\
+\text{cierre:}\quad b \bullet B &= (b \oplus B) \ominus B
+\end{aligned} \tag{3}
+$$
+
+- La **apertura** erosiona y después dilata. Lo que la erosión borró del todo (puntos, colas finas) no
+  vuelve; lo que sobrevivió recupera casi toda su forma. Se queda exactamente con los píxeles que alguna
+  cruz **cabe** a cubrir dentro del objeto.
+- El **cierre** dilata y después erosiona: rellena **huecos** y entrantes más pequeños que el elemento.
+
+Prueba las cuatro operaciones en la matriz de juguete. Toca las celdas de la izquierda para cambiarlas;
+pasa el cursor (o el foco) por una celda del resultado de una erosión o una dilatación para ver qué
+vecinos la decidieron.
+
+<MorphGrid
+  pattern={`
+    ...........
+    .#.........
+    .....###...
+    ....#####..
+    .########..
+    ....##.##..
+    ....#####..
+    .....###...
+    ...........
+    ...........
+  `}
+  op="apertura"
+/>
+
+| Operación (cruz) | Píxeles | Qué pasa |
+|---|---|---|
+| original | 29 | pez con hueco, cola fina y punto suelto |
+| erosión | 8 | desaparecen el punto, la cola… y casi todo el pez |
+| dilatación | 56 | todo engorda; el punto crece hasta formar una cruz |
+| apertura | 24 | se van el punto y la cola (queda su raíz); el pez pierde 2 píxeles junto al hueco |
+| cierre | 31 | se rellenan el hueco $(6, 5)$ y la esquina $(3, 5)$ bajo la cola |
+
+La apertura quita $(1, 1)$, $(1, 4)$, $(2, 4)$, $(8, 5)$ y $(6, 7)$
+<Ayuda>(1, 1) es el punto suelto; (1, 4) y (2, 4), la cola; (8, 5) y (6, 7) son píxeles del pez donde ninguna cruz cabe entera, porque tocan el hueco o el borde de la silueta.</Ayuda>.
+Y es **idempotente**: abrir dos veces da lo mismo que abrir una.
+
+### Cruz o cuadrado
+
+Con un cuadrado de 3 × 3 (los 8 vecinos), la apertura de la matriz de juguete deja solo **9 píxeles**:
+un cuadrado de 3 × 3 tiene que caber entero, y en este pez pequeño con hueco casi no cabe. La cruz es más
+**suave**: necesita menos espacio para caber y respeta mejor las formas finas y redondeadas de los peces.
+En el cuadro 300, con peces de miles de píxeles, las dos dan casi lo mismo (16 529 y 16 530 píxeles).
+
+## En el cuadro 300
+
+| Cuadro 300 (ROI) | Píxeles | Manchas | Áreas de las manchas de pez |
+|---|---|---|---|
+| tras el umbral | 16 585 | 10 | 2440, 3215, 3664, 7243 |
+| erosión | 15 356 | 5 | 2224, 2923, 3330, 6878 |
+| **apertura** | **16 529** | **4** | 2433, 3204, 3657, 7235 |
+| cierre | 16 605 | 10 | 2441, 3222, 3666, 7253 |
+
+- La apertura borra las 6 manchas pequeñas y deja **solo las 4 manchas de pez**. Quita 56 píxeles en total
+  <Ayuda>16 585 − 16 529 = 56: los píxeles de las 6 manchas pequeñas y unos pocos de los bordes de los peces.</Ayuda>,
+  y ninguna mancha de pez pierde más de 11 <Ayuda>3215 − 3204 = 11 es la mayor pérdida; los demás pierden 7 u 8.</Ayuda>.
+- La erosión sola también borra casi todo el ruido, pero los peces pierden entre el 5 y el 10 % de su
+  área <Ayuda>Por ejemplo, 3215 → 2923 es un 9.1 % menos, y 2440 → 2224 un 8.9 % menos. La lección 6 usa el área para descartar manchas pequeñas, así que conviene no encoger los peces.</Ayuda>.
+- El cierre no borra nada: solo rellena entrantes, y las 6 manchas siguen ahí.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/apertura-cola.png"
+  alt="Tres recortes de la cola de un pez en blanco y negro: la binaria con un punto suelto, la erosión sin el punto pero con la cola más delgada, y la apertura sin el punto y con la cola de su grosor original."
+  caption="La cola del pez de la lección 3 tras el umbral, la erosión y la apertura con la cruz de 3 × 3. Cuadro 300 de FCDataZJU (Zhou, 2022), CC BY 4.0, recortado, corregido, umbralizado y abierto."
+/>
+
+¿Y los huecos dentro de los peces? Un reflejo en el lomo puede dejar un hueco grande que un cierre de
+3 × 3 no rellena, y además el cierre podría **pegar** dos peces vecinos. El contador los trata aparte,
+con el relleno de huecos de la lección 7.
+
+## En código
+
+```python title="morfologia.py"
+import cv2
+import numpy as np
+
+# b: la binaria de la lección 4 (uint8, 1 = pez)
+k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))    # la cruz
+
+erosion = cv2.erode(b, k)
+dilatacion = cv2.dilate(b, k)
+apertura = cv2.morphologyEx(b, cv2.MORPH_OPEN, k)
+print(np.array_equal(apertura, cv2.dilate(erosion, k)))      # True: abrir = erosionar + dilatar
+
+# Erosión a mano: mínimo de 5 copias desplazadas (bordes como OpenCV: fuera = 1)
+P = np.pad(b, 1, constant_values=1)
+h, w = b.shape
+ero = np.minimum.reduce([P[1:h+1, 1:w+1], P[0:h, 1:w+1], P[2:h+2, 1:w+1],
+                         P[1:h+1, 0:w], P[1:h+1, 2:w+2]])
+print(np.array_equal(ero, erosion))                          # True
+```
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="Con la cruz de 3 × 3, ¿qué le hace la apertura a una línea de 2 píxeles de grosor?"
+  options={[
+    'La deja igual',
+    'La borra entera, porque la cruz no cabe dentro de ella',
+    'La engorda a 3 píxeles',
+    'Solo le quita los extremos',
+  ]}
+  answer={1}
+  explanation="La cruz mide 3 píxeles de alto: en una línea de 2 de grosor no cabe en ningún sitio. La erosión la borra entera y la dilatación ya no tiene nada que recuperar."
+/>
+
+<Quiz
+  question="¿En qué orden se aplican las operaciones en una apertura?"
+  options={[
+    'Dilatación y después erosión',
+    'Erosión y después dilatación',
+    'Solo erosión, dos veces',
+    'Umbral y después erosión',
+  ]}
+  answer={1}
+  explanation="Apertura = erosión seguida de dilatación: la erosión borra lo pequeño y la dilatación devuelve el tamaño a lo que sobrevivió. El orden contrario es el cierre, que rellena huecos."
+/>
+
+<Quiz
+  question="¿Por qué el contador abre la imagen en lugar de solo erosionarla?"
+  options={[
+    'Porque la apertura es más rápida',
+    'Porque la erosión no borra las manchas pequeñas',
+    'Porque la erosión encoge también los peces (entre el 5 y el 10 % de su área) y la apertura casi no los cambia',
+    'Porque la erosión no funciona con imágenes binarias',
+  ]}
+  answer={2}
+  explanation="Las dos borran el ruido, pero tras la erosión los peces quedan más pequeños. La dilatación posterior de la apertura les devuelve el tamaño: ninguna mancha de pez del cuadro 300 pierde más de 11 píxeles."
+/>
+
+**Ejercicio 1.** Erosiona y después abre con la cruz este cuadrado de 3 × 3 dentro de una imagen de 5 × 5:
+
+$$
+\begin{bmatrix}
+0 & 0 & 0 & 0 & 0 \\ 0 & 1 & 1 & 1 & 0 \\ 0 & 1 & 1 & 1 & 0 \\ 0 & 1 & 1 & 1 & 0 \\ 0 & 0 & 0 & 0 & 0
+\end{bmatrix}
+$$
+
+<details>
+<summary>Mostrar solución</summary>
+
+- **Erosión:** solo el centro $(2, 2)$ tiene sus 4 vecinos de lado en 1. Queda un único píxel.
+- **Apertura:** dilatar ese píxel con la cruz da una **cruz** de 5 píxeles. El cuadrado pierde sus 4
+  esquinas.
+
+La apertura con la cruz redondea las esquinas: se queda con lo que alguna cruz puede cubrir, y ninguna
+cruz que quepa en el cuadrado llega a sus esquinas.
+</details>
+
+**Ejercicio 2.** Una línea horizontal de 7 píxeles de largo y 3 de grosor (21 píxeles). ¿Cuántos píxeles
+quedan tras abrirla con la cruz? ¿Y si tuviera 2 de grosor?
+
+<details>
+<summary>Mostrar solución</summary>
+
+- **Grosor 3:** la erosión deja la fila central menos sus extremos (5 píxeles). La dilatación los
+  convierte en 5 cruces superpuestas: la fila central de 7 píxeles y las filas de arriba y de abajo con
+  5 cada una. Total: $7 + 5 + 5 = 17$. Se pierden las 4 esquinas.
+- **Grosor 2:** la cruz no cabe en ninguna parte: la erosión la borra y la apertura deja **0** píxeles.
+</details>
+
+**Ejercicio 3.** En la aplicación, vacía la matriz y dibuja dos peces de 3 × 3 separados por una columna
+de fondo. ¿Qué hace el cierre con ellos? ¿Por qué sería un problema para contar peces?
+
+<details>
+<summary>Mostrar solución</summary>
+
+La dilatación los ensancha un píxel por cada lado y llena la columna que los separaba; la erosión
+posterior ya no la vacía, porque ahora el hueco está rodeado de 1. Los dos peces quedan **unidos** en
+una sola mancha, y el contador vería un pez en lugar de dos. Por eso el contador no usa el cierre para
+rellenar huecos.
+</details>

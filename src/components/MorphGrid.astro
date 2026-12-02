@@ -1,0 +1,139 @@
+---
+// Editable binary grid with erosion, dilation, opening and closing (OpenCV rules: outside the image
+// counts as 1 when eroding and 0 when dilating). Tap a cell of the left grid to toggle it; point at a cell
+// of the result to see the structuring element over the original. Self-contained.
+interface Props { pattern: string; op?: 'erosion' | 'dilatacion' | 'apertura' | 'cierre' }
+const { pattern, op = 'apertura' } = Astro.props;
+const ops = [['erosion', 'Erosión'], ['dilatacion', 'Dilatación'], ['apertura', 'Apertura'], ['cierre', 'Cierre']];
+---
+<div class="mg" data-morph-grid data-pattern={pattern.trim()} data-op={op}>
+  <p class="mg-label">Aplicación interactiva</p>
+  <p class="mg-status" aria-live="polite"></p>
+  <div class="mg-row" role="group" aria-label="Operación">
+    {ops.map(([k, t]) => <button type="button" class="btn" data-op={k} aria-pressed={k === op ? 'true' : 'false'}>{t}</button>)}
+  </div>
+  <div class="mg-row" role="group" aria-label="Elemento estructurante">
+    <span>Elemento:</span>
+    <button type="button" class="btn" data-se="cruz" aria-pressed="true">cruz 3 × 3 (contador)</button>
+    <button type="button" class="btn" data-se="cuadrado" aria-pressed="false">cuadrado 3 × 3</button>
+  </div>
+  <div class="mg-grids">
+    <div><p class="mg-title">Original <span>(toca para cambiar)</span></p><div class="mg-grid mg-in"></div></div>
+    <div><p class="mg-title mg-out-title"></p><div class="mg-grid mg-out"></div></div>
+  </div>
+  <p class="mg-legend"><span class="sw keep"></span> se queda <span class="sw add"></span> se añade <span class="sw del"></span> se quita <span class="sw se"></span> elemento sobre el original</p>
+  <div class="mg-row">
+    <button type="button" class="btn" data-act="reset">Ejemplo de la lección</button>
+    <button type="button" class="btn" data-act="clear">Vaciar</button>
+  </div>
+  <p class="mg-error" hidden>La aplicación no se pudo cargar. El resto de la lección funciona con normalidad.</p>
+  <noscript><p>Esta aplicación necesita JavaScript.</p></noscript>
+</div>
+
+<script>
+  type Op = 'erosion' | 'dilatacion' | 'apertura' | 'cierre';
+  const SE = {
+    cruz: [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]],
+    cuadrado: [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => [dx, dy])),
+  };
+  const NAMES: Record<Op, string> = { erosion: 'erosión', dilatacion: 'dilatación', apertura: 'apertura', cierre: 'cierre' };
+
+  document.querySelectorAll<HTMLElement>('[data-morph-grid]').forEach((root) => {
+    try {
+      const rows = root.dataset.pattern!.split(/\s+/);
+      const H = rows.length, W = rows[0].length;
+      const start = rows.map((r) => [...r].map((c) => (c === '#' ? 1 : 0)));
+      let grid = start.map((r) => [...r]);
+      let op = root.dataset.op as Op;
+      let se: keyof typeof SE = 'cruz';
+
+      // OpenCV defaults: outside the image is 1 for erosion and 0 for dilation
+      const morph = (g: number[][], kind: 'min' | 'max') => g.map((row, y) => row.map((_, x) => {
+        const vals = SE[se].map(([dx, dy]) => {
+          const xx = x + dx, yy = y + dy;
+          return xx < 0 || yy < 0 || xx >= W || yy >= H ? (kind === 'min' ? 1 : 0) : g[yy][xx];
+        });
+        return kind === 'min' ? Math.min(...vals) : Math.max(...vals);
+      }));
+      const apply = (g: number[][]) => {
+        if (op === 'erosion') return morph(g, 'min');
+        if (op === 'dilatacion') return morph(g, 'max');
+        if (op === 'apertura') return morph(morph(g, 'min'), 'max');
+        return morph(morph(g, 'max'), 'min');
+      };
+
+      const inEl = root.querySelector<HTMLElement>('.mg-in')!, outEl = root.querySelector<HTMLElement>('.mg-out')!;
+      const status = root.querySelector<HTMLElement>('.mg-status')!;
+      const outTitle = root.querySelector<HTMLElement>('.mg-out-title')!;
+      for (const el of [inEl, outEl]) el.style.gridTemplateColumns = `repeat(${W}, 1fr)`;
+      const inCells: HTMLButtonElement[] = [], outCells: HTMLElement[] = [];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'cell';
+        b.addEventListener('click', () => { grid[y][x] = 1 - grid[y][x]; draw(); });
+        inEl.appendChild(b); inCells.push(b);
+        const o = document.createElement('span');
+        o.className = 'cell'; o.tabIndex = 0;
+        const show = () => {
+          if (op !== 'erosion' && op !== 'dilatacion') return;
+          SE[se].forEach(([dx, dy]) => { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H) inCells[yy * W + xx].classList.add('se'); });
+        };
+        const hide = () => inCells.forEach((c) => c.classList.remove('se'));
+        o.addEventListener('pointerenter', show); o.addEventListener('pointerleave', hide);
+        o.addEventListener('focus', show); o.addEventListener('blur', hide);
+        outEl.appendChild(o); outCells.push(o);
+      }
+
+      const draw = () => {
+        const out = apply(grid);
+        let n0 = 0, n1 = 0;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const a = grid[y][x], b = out[y][x], i = y * W + x;
+          n0 += a; n1 += b;
+          inCells[i].className = 'cell' + (a ? ' on' : '');
+          inCells[i].setAttribute('aria-label', `x = ${x}, y = ${y}: ${a ? 'pez' : 'fondo'}`);
+          outCells[i].className = 'cell' + (a && b ? ' on' : !a && b ? ' add' : a && !b ? ' del' : '');
+          outCells[i].setAttribute('aria-label', `x = ${x}, y = ${y}: ${b ? 'pez' : 'fondo'}`);
+        }
+        outTitle.textContent = `Resultado: ${NAMES[op]}`;
+        status.textContent = `Original: ${n0} píxeles → ${NAMES[op]} con ${se === 'cruz' ? 'la cruz' : 'el cuadrado'}: ${n1} píxeles`;
+        root.querySelectorAll<HTMLButtonElement>('[data-op]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.op === op)));
+        root.querySelectorAll<HTMLButtonElement>('[data-se]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.se === se)));
+      };
+      root.querySelectorAll<HTMLButtonElement>('button[data-op]').forEach((b) => b.addEventListener('click', () => { op = b.dataset.op as Op; draw(); }));
+      root.querySelectorAll<HTMLButtonElement>('button[data-se]').forEach((b) => b.addEventListener('click', () => { se = b.dataset.se as keyof typeof SE; draw(); }));
+      root.querySelector('[data-act="reset"]')!.addEventListener('click', () => { grid = start.map((r) => [...r]); draw(); });
+      root.querySelector('[data-act="clear"]')!.addEventListener('click', () => { grid = start.map((r) => r.map(() => 0)); draw(); });
+      draw();
+    } catch (e) {
+      root.querySelector<HTMLElement>('.mg-error')!.hidden = false;
+      console.error(e);
+    }
+  });
+</script>
+
+<style>
+  .mg { margin: 1.5rem 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; display: grid; gap: 0.8rem; }
+  .mg-label { margin: 0; font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+  .mg-status { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .mg-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; font-size: var(--step--1); color: var(--muted); }
+  .mg-row :global(.btn[aria-pressed='true']) { background: var(--accent); color: var(--surface); border-color: var(--accent); }
+  .mg-grids { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem 1.5rem; }
+  .mg-title { margin: 0 0 0.4rem; font-weight: 600; font-size: var(--step--1); }
+  .mg-title span { font-weight: 400; color: var(--muted); }
+  .mg-grid { display: grid; gap: 2px; max-width: 320px; }
+  .mg-grid :global(.cell) { aspect-ratio: 1; border: 1px solid var(--line); background: var(--bg); border-radius: 3px; padding: 0; min-width: 0; }
+  .mg-in :global(.cell) { cursor: pointer; }
+  .mg-grid :global(.cell.on) { background: var(--ink); border-color: var(--ink); }
+  .mg-grid :global(.cell.add) { background: var(--green); border-color: var(--green); }
+  .mg-grid :global(.cell.del) { background: var(--red-soft); border: 2px solid var(--red); }
+  .mg-grid :global(.cell.se) { outline: 3px solid var(--gold); outline-offset: -3px; }
+  .mg-grid :global(.cell:focus-visible) { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .mg-legend { margin: 0; font-size: var(--step--1); color: var(--muted); display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; align-items: center; }
+  .sw { display: inline-block; width: 0.9rem; height: 0.9rem; border-radius: 3px; vertical-align: middle; }
+  .sw.keep { background: var(--ink); }
+  .sw.add { background: var(--green); }
+  .sw.del { background: var(--red-soft); border: 2px solid var(--red); }
+  .sw.se { border: 3px solid var(--gold); }
+  .mg-error { margin: 0; color: var(--red); }
+</style>

@@ -431,6 +431,97 @@ def leccion4(cap, d, d2, d3, figuras, web):
         print(f"imagen para la aplicación del umbral: {Path(web) / 'suave-cuadro300.png'}")
 
 
+# --- Lección 5: morfología ----------------------------------------------------
+APERTURA = 3                      # tamaño del elemento estructurante (pez_lubina)
+JUGUETE5 = np.array([[c == "#" for c in fila] for fila in """
+...........
+.#.........
+.....###...
+....#####..
+.########..
+....##.##..
+....#####..
+.....###...
+...........
+...........""".split()], np.uint8)   # 11 × 10: pez con un hueco, cola fina de 1 px y un punto suelto
+
+
+def ver(m):
+    return "\n".join("  " + " ".join("■" if v else "·" for v in fila) for fila in m)
+
+
+def leccion5(d3, figuras):
+    s = d3["suave"]
+    cruz = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (APERTURA, APERTURA))
+    cuadrado = np.ones((3, 3), np.uint8)
+    titulo("Lección 5: el elemento estructurante")
+    print(f"cv2.getStructuringElement(MORPH_ELLIPSE, ({APERTURA}, {APERTURA})) =\n{cruz}")
+
+    titulo("Lección 5: la matriz de juguete 11 × 10 (cruz)")
+    m = JUGUETE5
+    ops = {
+        "original": m,
+        "erosión": cv2.erode(m, cruz),
+        "dilatación": cv2.dilate(m, cruz),
+        "apertura": cv2.morphologyEx(m, cv2.MORPH_OPEN, cruz),
+        "cierre": cv2.morphologyEx(m, cv2.MORPH_CLOSE, cruz),
+    }
+    for nombre, r in ops.items():
+        print(f"{nombre}: {int(r.sum())} píxeles\n{ver(r)}")
+    print("apertura = dilatar(erosionar):", np.array_equal(ops["apertura"], cv2.dilate(ops["erosión"], cruz)))
+    quita = np.argwhere((m == 1) & (ops["apertura"] == 0))
+    print("la apertura quita (x, y):", [(int(x), int(y)) for y, x in quita])
+    pone = np.argwhere((m == 0) & (ops["cierre"] == 1))
+    print("el cierre añade (x, y):", [(int(x), int(y)) for y, x in pone])
+    for x, y in ((5, 4), (6, 4)):
+        vec = [(x, y), (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+        print(f"erosión en ({x}, {y}): vecinos de la cruz {[(a, b, int(m[b, a])) for a, b in vec]} → mínimo "
+              f"{min(int(m[b, a]) for a, b in vec)}")
+    x, y = 2, 1
+    vec = [(x, y), (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+    print(f"dilatación en ({x}, {y}): {[(a, b, int(m[b, a])) for a, b in vec]} → máximo "
+          f"{max(int(m[b, a]) for a, b in vec)}")
+    sq = cv2.morphologyEx(m, cv2.MORPH_OPEN, cuadrado)
+    print(f"apertura con cuadrado 3×3: {int(sq.sum())} píxeles\n{ver(sq)}")
+    borde = np.zeros((4, 4), np.uint8)
+    borde[:, :2] = 1
+    print(f"borde: {borde.tolist()} → erosión {cv2.erode(borde, cruz).tolist()} "
+          f"(fuera de la imagen cuenta como 1 al erosionar)")
+
+    titulo("Lección 5: ejercicios")
+    cuad = np.zeros((5, 5), np.uint8)
+    cuad[1:4, 1:4] = 1
+    print(f"cuadrado 3×3: erosión\n{ver(cv2.erode(cuad, cruz))}\n apertura\n{ver(cv2.morphologyEx(cuad, cv2.MORPH_OPEN, cruz))}")
+    for grosor in (2, 3):
+        lin = np.zeros((7, 11), np.uint8)
+        lin[2:2 + grosor, 2:9] = 1
+        o = cv2.morphologyEx(lin, cv2.MORPH_OPEN, cruz)
+        print(f"línea de grosor {grosor} ({int(lin.sum())} px): apertura {int(o.sum())} px\n{ver(o)}")
+
+    dos = np.zeros((7, 11), np.uint8)
+    dos[2:5, 2:5] = 1
+    dos[2:5, 6:9] = 1
+    c = cv2.morphologyEx(dos, cv2.MORPH_CLOSE, cruz)
+    print(f"dos peces separados por una columna: {len(manchas(dos))} manchas → cierre: {len(manchas(c))}\n{ver(c)}")
+
+    titulo("Lección 5: en el cuadro 300")
+    b = (s < UMBRAL).astype(np.uint8)
+    for nombre, r in (("binaria", b), ("erosión", cv2.erode(b, cruz)),
+                      ("apertura (cruz)", cv2.morphologyEx(b, cv2.MORPH_OPEN, cruz)),
+                      ("apertura (cuadrado)", cv2.morphologyEx(b, cv2.MORPH_OPEN, cuadrado)),
+                      ("cierre (cruz)", cv2.morphologyEx(b, cv2.MORPH_CLOSE, cruz))):
+        a = manchas(r)
+        print(f"{nombre:20}: {int(r.sum()):6,} px  manchas {len(a):2}  (< 10 px: {(a < 10).sum()})  "
+              f"peces: {sorted(a[a >= 300].tolist())}")
+    o = cv2.morphologyEx(b, cv2.MORPH_OPEN, cruz)
+    print(f"apertura dos veces = una vez: {np.array_equal(cv2.morphologyEx(o, cv2.MORPH_OPEN, cruz), o)}")
+    print(f"píxeles que quita la apertura: {int(b.sum() - o.sum())}")
+
+    if figuras:
+        figuras_leccion5(figuras, b, cruz)
+    return dict(abierta=o)
+
+
 # --- Figuras -----------------------------------------------------------------
 TINTA, SUAVE, ACENTO, ORO, LINEA = "#1c1c2e", "#565a6e", "#1b7f9e", "#8a6a00", "#d8dbe6"
 CREDITO = "Cuadro 300 del video m4 de FCDataZJU (Zhou, 2022), CC BY 4.0"
@@ -702,6 +793,31 @@ def figuras_leccion4(carpeta, filas, vac, t_v):
     print(f"\nFiguras de la lección 4 guardadas en {carpeta}")
 
 
+def figuras_leccion5(carpeta, b, cruz):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    estilo(plt)
+    carpeta = Path(carpeta)
+    r = RECORTE3
+    paneles = (("binaria", b), ("erosión", cv2.erode(b, cruz)),
+               ("apertura = erosión + dilatación", cv2.morphologyEx(b, cv2.MORPH_OPEN, cruz)))
+    fig, axs = plt.subplots(1, 3, figsize=(10.5, 2.9))
+    for ax, (t, img) in zip(axs, paneles):
+        ax.imshow(img[r], cmap="gray_r", vmin=0, vmax=1, interpolation="nearest")
+        ax.set_title(f"{t}: {len(manchas(img[r]))} " + ("mancha" if len(manchas(img[r])) == 1 else "manchas"),
+                     fontsize=10.5, color=TINTA)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color(LINEA)
+    fig.tight_layout()
+    fig.savefig(carpeta / "apertura-cola.png")
+    plt.close(fig)
+    print(f"\nFiguras de la lección 5 guardadas en {carpeta}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", default=os.environ.get("FCDATAZJU", "FCDataZJU"),
@@ -720,6 +836,7 @@ def main():
     d2 = leccion2(d, args.figuras)
     d3 = leccion3(d2, recorte(d["gris"]), d2["F"], args.figuras)
     leccion4(cap, d, d2, d3, args.figuras, args.web)
+    leccion5(d3, args.figuras)
 
 
 if __name__ == "__main__":
