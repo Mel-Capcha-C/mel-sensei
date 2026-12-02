@@ -12,6 +12,7 @@ Requiere:   numpy, opencv-python (matplotlib solo para --figuras)
 """
 import argparse
 import os
+from collections import deque
 from pathlib import Path
 
 import cv2
@@ -522,6 +523,218 @@ def leccion5(d3, figuras):
     return dict(abierta=o)
 
 
+# --- Lección 6: componentes conexos y objetos estáticos ------------------------
+AREA_MIN = 350                    # área mínima de una mancha (pez_lubina y pez_carassius)
+QUIETOS_VENTANA, QUIETOS_MIN, QUIETOS_FRACCION = 10, 6, 0.6
+VIDEO_ESTATICO = "CarassiusAuratus/500/Videos/c3.mp4"     # carpines; una mancha se queda quieta
+CUADRO_ESTATICO = 478
+JUGUETE6 = np.array([[c == "#" for c in fila] for fila in """
+.##..##.
+.##..##.
+.######.
+........
+#.......
+.#...##.
+.....##.
+........""".split()], np.uint8)
+
+
+def etiquetar(b, vecinos=4):
+    """Etiquetado en dos pasadas con unión-búsqueda (versión didáctica de cv2.connectedComponents)."""
+    padre = [0]
+
+    def raiz(a):
+        while padre[a] != a:
+            a = padre[a]
+        return a
+
+    h, w = b.shape
+    lab = np.zeros((h, w), int)
+    equivalencias = []
+    for y in range(h):                                   # 1.ª pasada: etiquetas provisionales
+        for x in range(w):
+            if not b[y, x]:
+                continue
+            previos = [(y - 1, x), (y, x - 1)] + ([(y - 1, x - 1), (y - 1, x + 1)] if vecinos == 8 else [])
+            vistos = sorted({lab[j, i] for j, i in previos if 0 <= j and 0 <= i < w and lab[j, i]})
+            if not vistos:
+                padre.append(len(padre))
+                lab[y, x] = len(padre) - 1
+            else:
+                lab[y, x] = vistos[0]
+                for otro in vistos[1:]:
+                    a, c = raiz(vistos[0]), raiz(otro)
+                    if a != c:
+                        padre[max(a, c)] = min(a, c)
+                        equivalencias.append((min(vistos[0], otro), max(vistos[0], otro), (x, y)))
+    provisional = lab.copy()
+    finales = {}
+    for y in range(h):                                   # 2.ª pasada: cada etiqueta, a su raíz
+        for x in range(w):
+            if lab[y, x]:
+                r = raiz(lab[y, x])
+                finales.setdefault(r, len(finales) + 1)
+                lab[y, x] = finales[r]
+    return provisional, lab, equivalencias
+
+
+def fondo_de_video(ruta, n=FONDO_CUADROS):
+    cap = cv2.VideoCapture(str(ruta))
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    idx = set(np.linspace(0, total - 1, n).astype(int).tolist())
+    L, k = [], 0
+    while True:
+        ok, f = cap.read()
+        if not ok:
+            break
+        if k in idx:
+            L.append(recorte(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)))
+        k += 1
+    return np.median(np.stack(L), axis=0).astype(np.float32), k
+
+
+class Estaticos:
+    """Supresión de objetos estáticos (versión didáctica de Estaticos en segmentacion.py)."""
+
+    def __init__(self):
+        self.hist = deque()                               # binarias de los últimos cuadros
+
+    def persistentes(self, forma):
+        """1 donde la celda de 4 × 4 estuvo oscura en QUIETOS_MIN o más de los cuadros guardados."""
+        H, W = forma
+        if not self.hist:
+            return np.zeros(forma, np.uint8)
+        suma = sum((cv2.resize(b * 255, (W // 4, H // 4), interpolation=cv2.INTER_AREA) >= 128).astype(int)
+                   for b in self.hist)
+        return cv2.resize((suma >= QUIETOS_MIN).astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST)
+
+    def guardar(self, binaria):
+        self.hist.append(binaria)
+        if len(self.hist) > QUIETOS_VENTANA:
+            self.hist.popleft()
+
+
+def recorrer(ruta, F, cada):
+    """Aplica campo plano, suavizado, umbral y apertura a cada cuadro y llama a cada(k, b, abierta)."""
+    cap = cv2.VideoCapture(str(ruta))
+    cruz = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (APERTURA, APERTURA))
+    k = 0
+    while True:
+        ok, f = cap.read()
+        if not ok:
+            break
+        g = preprocesar(recorte(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)), F)
+        b = (g < UMBRAL).astype(np.uint8)
+        cada(k, b, cv2.morphologyEx(b, cv2.MORPH_OPEN, cruz), f)
+        k += 1
+
+
+def leccion6(datos, d2, d5, figuras):
+    titulo("Lección 6: conectividad 4 y 8 en la matriz de juguete")
+    m = JUGUETE6
+    for v in (4, 8):
+        prov, lab, eq = etiquetar(m, v)
+        n_cv = cv2.connectedComponents(m, connectivity=v)[0] - 1
+        print(f"conectividad {v}: {lab.max()} componentes (OpenCV: {n_cv})")
+        if v == 4:
+            print(f"  provisionales (1.ª pasada):\n{prov}\n  equivalencias (a ≡ b, en el píxel): {eq}")
+            print(f"  finales (2.ª pasada):\n{lab}")
+            print("  áreas:", {i: int((lab == i).sum()) for i in range(1, lab.max() + 1)})
+
+    peine = np.array([[1, 0, 1, 0, 1], [1, 0, 1, 0, 1], [1, 1, 1, 1, 1]], np.uint8)
+    prov, lab, eq = etiquetar(peine, 4)
+    print(f"ejercicio (peine): provisionales\n{prov}\n  equivalencias {eq} → {lab.max()} componente(s)")
+    print(f"ejercicio: celda oscura en 5 de 10 cuadros → persistente: {5 >= QUIETOS_MIN}; "
+          f"mancha de 1000 px con 550 en celdas persistentes → fracción {550 / 1000} ≥ {QUIETOS_FRACCION}: "
+          f"{550 / 1000 >= QUIETOS_FRACCION}")
+
+    titulo("Lección 6: las manchas del cuadro 300")
+    o = d5["abierta"]
+    n, lab, st, cen = cv2.connectedComponentsWithStats(o, connectivity=4)
+    H, W = o.shape
+    for i in range(1, n):
+        x, y, w, h, a = (int(v) for v in st[i])
+        toca = [t for t, c in (("izq.", x == 0), ("der.", x + w == W), ("arriba", y == 0), ("abajo", y + h == H)) if c]
+        print(f"mancha {i}: x = {x} y = {y} ancho = {w} alto = {h} área = {a}  centro = "
+              f"({cen[i][0]:.1f}, {cen[i][1]:.1f})  toca: {toca or 'nada'}")
+    print(f"con conectividad 8: {cv2.connectedComponents(o, connectivity=8)[0] - 1} manchas")
+
+    titulo("Lección 6: área mínima en todo el video m4")
+    areas = []
+    recorrer(Path(datos) / VIDEO, d2["F"],
+             lambda k, b, ab, f: areas.extend(cv2.connectedComponentsWithStats(ab, connectivity=4)[2][1:, 4].tolist()))
+    areas = np.array(areas)
+    chicas = areas[areas < AREA_MIN]
+    print(f"manchas tras la apertura en los 499 cuadros: {len(areas)}; menores que {AREA_MIN} px: {len(chicas)} "
+          f"({len(chicas) / len(areas):.0%})")
+    print(f"  áreas de las descartadas: mediana {np.median(chicas):.0f}, percentil 90 {np.percentile(chicas, 90):.0f}, "
+          f"máxima {chicas.max()}")
+    print(f"  áreas de las que quedan: mínima {areas[areas >= AREA_MIN].min()}, mediana "
+          f"{np.median(areas[areas >= AREA_MIN]):.0f}")
+
+    titulo("Lección 6: objetos estáticos en el video c3")
+    ruta = Path(datos) / VIDEO_ESTATICO
+    F3, total3 = fondo_de_video(ruta)
+    est = Estaticos()
+    reg = []                                             # (cuadro, área, fracción persistente) cerca de la mancha
+    marcadas = []
+    guardado = {}
+    VY, VX = slice(100, 280), slice(1040, 1214)          # ventana alrededor de la mancha
+    ventanas = []
+
+    def cada(k, b, ab, f):
+        per = est.persistentes(b.shape)
+        n, lab, st, cen = cv2.connectedComponentsWithStats(ab, connectivity=4)
+        quietas = []
+        for i in range(1, n):
+            if st[i, 4] < AREA_MIN:
+                continue
+            frac = float(per[lab == i].mean())
+            if frac >= QUIETOS_FRACCION:
+                quietas.append(i)
+            if 1050 < cen[i][0] < 1250 and 100 < cen[i][1] < 260:
+                reg.append((k, int(st[i, 4]), frac))
+        marcadas.append(len(quietas))
+        ventanas.append(b[VY, VX].copy())
+        if quietas and "mascara" not in guardado:
+            guardado["mascara"] = (lab[VY, VX] == quietas[0])
+        if k == CUADRO_ESTATICO:
+            guardado.update(g=recorte(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)), per=per, st=st, quietas=quietas,
+                            n=n, lab=lab)
+        est.guardar(b)
+
+    recorrer(ruta, F3, cada)
+    ks = [k for k, v in enumerate(marcadas) if v]
+    print(f"c3: {total3} cuadros; manchas estáticas en {len(ks)} cuadros, del {ks[0]} al {ks[-1]} "
+          f"({ks[-1] - ks[0] + 1} cuadros en ese tramo)")
+    for k, a, fr in reg:
+        if ks[0] - 3 <= k <= ks[0] + 3:
+            print(f"  cuadro {k}: área {a}  fracción persistente {fr:.3f}")
+    sin = [k for k in range(ks[0], ks[-1] + 1) if not marcadas[k]]
+    grandes = {k: max(a for kk, a, _ in reg if kk == k) for k in sin if any(kk == k for kk, _, _ in reg)}
+    print(f"  cuadros del tramo sin marcar: {len(sin)}; en {sum(a > 2000 for a in grandes.values())} de ellos la "
+          f"mancha mide más de 2000 px (un pez pasa por encima)")
+    mk = guardado["mascara"]
+    oscura = np.array([v[mk].mean() for v in ventanas])        # fracción oscura de su silueta en cada cuadro
+    seguidos = np.convolve(oscura > 0.5, np.ones(5), "valid") == 5
+    k0 = int(np.argmax(seguidos))                               # 1.er cuadro de 5 seguidos con la mancha
+    print(f"  la mancha aparece en el cuadro {k0} (fracción oscura de su silueta, cuadros {k0 - 2}–{ks[0]}: "
+          f"{np.round(oscura[k0 - 2:ks[0] + 1], 2).tolist()})")
+    idx = np.linspace(0, total3 - 1, FONDO_CUADROS).astype(int)
+    print(f"  de los {FONDO_CUADROS} cuadros del fondo, {(idx >= k0).sum()} son del {k0} en adelante "
+          f"({(idx >= k0).mean():.0%}): menos de la mitad, la mediana no la toma por fondo")
+    print(f"  F en la silueta de la mancha: {F3[VY, VX][mk].mean():.0f} (fondo vecino: "
+          f"{np.median(F3[VY, VX][~mk]):.0f})")
+    gd = guardado
+    for i in range(1, gd["n"]):
+        if gd["st"][i, 4] >= AREA_MIN:
+            print(f"  cuadro {CUADRO_ESTATICO}, mancha {i}: área {gd['st'][i, 4]}  fracción "
+                  f"{gd['per'][gd['lab'] == i].mean():.3f}  {'ESTÁTICA' if i in gd['quietas'] else 'se mueve'}")
+
+    if figuras:
+        figuras_leccion6(figuras, m, areas, gd, reg, ks)
+
+
 # --- Figuras -----------------------------------------------------------------
 TINTA, SUAVE, ACENTO, ORO, LINEA = "#1c1c2e", "#565a6e", "#1b7f9e", "#8a6a00", "#d8dbe6"
 CREDITO = "Cuadro 300 del video m4 de FCDataZJU (Zhou, 2022), CC BY 4.0"
@@ -818,6 +1031,85 @@ def figuras_leccion5(carpeta, b, cruz):
     print(f"\nFiguras de la lección 5 guardadas en {carpeta}")
 
 
+def figuras_leccion6(carpeta, m, areas, gd, reg, ks):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+    estilo(plt)
+    carpeta = Path(carpeta)
+
+    # 1) Etiquetado en dos pasadas
+    prov, lab, _ = etiquetar(m, 4)
+    fig, axs = plt.subplots(1, 2, figsize=(9, 4.4))
+    for ax, L, t in ((axs[0], prov, "1.ª pasada: etiquetas provisionales"), (axs[1], lab, "2.ª pasada: etiquetas finales")):
+        ax.imshow(m, cmap="Blues", vmin=-0.6, vmax=1.6)
+        for y in range(m.shape[0]):
+            for x in range(m.shape[1]):
+                if L[y, x]:
+                    ax.text(x, y, str(L[y, x]), ha="center", va="center", fontsize=13, weight="bold", color=TINTA)
+        ax.set_xticks(range(m.shape[1]))
+        ax.set_yticks(range(m.shape[0]))
+        ax.tick_params(labelsize=9)
+        ax.set_title(t, fontsize=11, color=TINTA)
+        ax.set_xticks(np.arange(-.5, m.shape[1]), minor=True)
+        ax.set_yticks(np.arange(-.5, m.shape[0]), minor=True)
+        ax.grid(which="minor", color="white", lw=1.5)
+        ax.tick_params(which="minor", length=0)
+    fig.tight_layout()
+    fig.savefig(carpeta / "etiquetado.png")
+    plt.close(fig)
+
+    # 2) Áreas de las manchas de m4 y el área mínima
+    fig, ax = plt.subplots(figsize=(9, 3.8))
+    bins = np.logspace(0, np.log10(areas.max() * 1.1), 40)
+    ax.hist(areas[areas < AREA_MIN], bins=bins, color=LINEA, edgecolor=SUAVE, lw=.6, label="se descartan")
+    ax.hist(areas[areas >= AREA_MIN], bins=bins, color=ACENTO, edgecolor="white", lw=.6, label="se quedan")
+    ax.axvline(AREA_MIN, color=ORO, ls="--", lw=1.8)
+    ax.text(AREA_MIN * 1.08, ax.get_ylim()[1] * 0.9, f"area_min = {AREA_MIN}", color=ORO, weight="bold")
+    ax.set_xscale("log")
+    ax.set_xlabel("área de la mancha (píxeles, escala log)")
+    ax.set_ylabel("manchas")
+    ax.grid(axis="y", color=LINEA, lw=.6)
+    ax.legend(frameon=False, loc="upper center")
+    fig.tight_layout()
+    fig.savefig(carpeta / "areas-m4.png")
+    plt.close(fig)
+
+    # 3) La mancha estática de c3
+    fig = plt.figure(figsize=(10, 6.4))
+    ax = fig.add_axes([0.04, 0.36, 0.92, 0.6])
+    ax.imshow(gd["g"], cmap="gray", vmin=0, vmax=255)
+    over = np.zeros((*gd["per"].shape, 4))
+    over[gd["per"] > 0] = (0.72, 0.23, 0.15, 0.45)
+    ax.imshow(over)
+    for i in range(1, gd["n"]):
+        x, y, w, h, a = gd["st"][i]
+        if a < AREA_MIN:
+            continue
+        quieta = i in gd["quietas"]
+        ax.add_patch(Rectangle((x - .5, y - .5), w, h, fill=False, lw=2, ec="#b83a25" if quieta else ACENTO))
+        if quieta:
+            ax.text(x + w / 2, y - 10, "estática", color="#b83a25", fontsize=11, weight="bold", ha="center")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax2 = fig.add_axes([0.08, 0.08, 0.88, 0.22])
+    kk = [k for k, _, _ in reg]
+    ff = [f for _, _, f in reg]
+    ax2.plot(kk, ff, ".", ms=3, color=ACENTO)
+    ax2.axhline(QUIETOS_FRACCION, color=ORO, ls="--", lw=1.5)
+    ax2.text(5, QUIETOS_FRACCION + 0.05, f"{QUIETOS_FRACCION}", color=ORO, weight="bold")
+    ax2.axvline(ks[0], color="#b83a25", lw=1)
+    ax2.set_xlim(0, max(kk) + 5)
+    ax2.set_ylim(-0.05, 1.05)
+    ax2.set_xlabel("cuadro")
+    ax2.set_ylabel("fracción\npersistente")
+    ax2.grid(color=LINEA, lw=.6)
+    fig.savefig(carpeta / "estatico-c3.png")
+    plt.close(fig)
+    print(f"\nFiguras de la lección 6 guardadas en {carpeta}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", default=os.environ.get("FCDATAZJU", "FCDataZJU"),
@@ -836,7 +1128,8 @@ def main():
     d2 = leccion2(d, args.figuras)
     d3 = leccion3(d2, recorte(d["gris"]), d2["F"], args.figuras)
     leccion4(cap, d, d2, d3, args.figuras, args.web)
-    leccion5(d3, args.figuras)
+    d5 = leccion5(d3, args.figuras)
+    leccion6(args.datos, d2, d5, args.figuras)
 
 
 if __name__ == "__main__":

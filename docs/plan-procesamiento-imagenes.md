@@ -1,7 +1,7 @@
 # Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
 
 - **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
-- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 5 escritas (2026-12-01).
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 6 escritas (2026-12-02).
 - **Fuentes:** el contador de peces de Mel, repositorio público
   <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
   `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
@@ -87,7 +87,7 @@ Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 | **Parte 2** | **Segmentación** | | | |
 | 4 | `04-umbralizacion.mdx` | Umbral global inverso (pez si $g < 146$; en OpenCV, `THRESH_BINARY_INV` con 145); elegirlo con el histograma (fondo en 200, pez < 146); Otsu como comparación; qué pasa si cambia la exposición (interactivo: deslizador de umbral) | `umbralizar`, README nivel 2 | escrita (falta revisión de Mel) |
 | 5 | `05-morfologia.mdx` | Elemento estructurante (el del contador: elipse 3×3 de OpenCV); erosión, dilatación, **apertura** y cierre; quitar ruido sin perder el pez (interactivo en la matriz 8×8) | `abrir` | escrita (falta revisión de Mel) |
-| 6 | `06-componentes.mdx` | Conectividad 4 y 8 (el contador usa 4 para las manchas y 8 para las cimas: por qué); **etiquetado en dos pasadas** (unión-búsqueda); área y caja; `area_min`; **supresión de estáticos** por persistencia temporal | `componentes`, `Estaticos` | pendiente |
+| 6 | `06-componentes.mdx` | Conectividad 4 y 8 (el contador usa 4 para las manchas y 8 para las cimas: por qué); **etiquetado en dos pasadas** (unión-búsqueda); área y caja; `area_min`; **supresión de estáticos** por persistencia temporal | `componentes`, `Estaticos` | escrita (falta revisión de Mel) |
 | **Parte 3** | **Separar peces que se tocan** | | | |
 | 7 | `07-forma.mdx` | Contorno, envolvente convexa, **solidez**; relleno de huecos (brillos que crean cuellos falsos) | `solidez`, `rellenar_huecos` | pendiente |
 | 8 | `08-distancia.mdx` | **Transformada de distancia** (euclidiana, chamfer, máscara 5×5 de OpenCV); promedio en tres umbrales; cortes en el borde de la ROI | `campo_distancia` | pendiente |
@@ -147,6 +147,10 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
   8 × 8: en 8 × 8 la apertura borraba casi todo el pez) con un pez con hueco, una cola de 1 px y un punto;
   bordes como OpenCV (fuera = 1 al erosionar, 0 al dilatar). Probado en escritorio y celular. Cuadro 300:
   la apertura deja 4 manchas de pez (10 → 4) y quita 56 píxeles.
-- Siguiente: lección 6 (componentes conexos: conectividad 4 y 8, etiquetado en dos pasadas, `area_min`,
-  supresión de estáticos).
+- **Lección 6 escrita** (2026-12-02): conectividad 4/8, etiquetado en dos pasadas (versión propia en
+  `escena.py`, igual a OpenCV), área mínima con todo m4 (751 manchas, 217 < 350; hueco entre 296 y 403) y
+  estáticos con el video **c3** (carpines): una mancha borrosa desde el cuadro 451 se marca estática en
+  360 cuadros, igual que la clase `Estaticos` del contador. Revisión exploratoria (no está en el script):
+  con el contador, c3 es el **único** de los 52 videos con objetos estáticos.
+- Siguiente: lección 7 (forma: contorno, envolvente convexa, solidez, relleno de huecos).
 - Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.

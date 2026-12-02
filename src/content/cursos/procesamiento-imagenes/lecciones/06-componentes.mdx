@@ -1,0 +1,289 @@
+---
+title: "Componentes conexos y objetos estáticos"
+course: procesamiento-imagenes
+order: 6
+duration: 40
+description: "De píxeles a manchas: conectividad 4 y 8, etiquetado en dos pasadas, área mínima y la supresión de objetos que no se mueven."
+objectives:
+  - Distinguir la conectividad 4 de la 8 y contar las manchas de una imagen binaria con cada una.
+  - Etiquetar a mano una imagen pequeña con el algoritmo de dos pasadas y unión-búsqueda.
+  - Leer el área, la caja y el centro de cada mancha y elegir un área mínima con datos.
+  - Explicar cómo el contador descarta los objetos estáticos y cuándo fallaría.
+prerequisites:
+  - "Lección 5: morfología"
+slides: procesamiento-imagenes/componentes
+materials:
+  - title: escena.py
+    file: escena.py
+    description: "Calcula todos los números y figuras del curso. Necesita FCDataZJU: «python escena.py --datos ruta/a/FCDataZJU»."
+updated: 2026-12-02
+---
+
+## De píxeles a manchas
+
+Tras la apertura, la imagen binaria dice qué **píxeles** son pez. Para contar hacen falta **objetos**:
+grupos de píxeles de pez que se tocan. Cada grupo es una **componente conexa** o **mancha**. La etapa
+`componentes` de
+[`segmentacion.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/segmentacion.py)
+hace tres cosas:
+
+1. Etiqueta las manchas con `cv2.connectedComponentsWithStats(b, connectivity=4)`.
+2. Descarta las de menos de `area_min` = **350** píxeles.
+3. Guarda de cada una su caja, su área, su silueta y qué bordes de la ROI toca.
+
+Después, la clase `Estaticos` quita las manchas que **no se mueven**.
+
+## Vecinos: conectividad 4 y 8
+
+¿Cuándo dos píxeles «se tocan»? Hay dos respuestas:
+
+- **Conectividad 4:** solo si comparten un **lado**. Cada píxel tiene 4 vecinos: arriba, abajo,
+  izquierda y derecha.
+- **Conectividad 8:** también si comparten una **esquina**. Se suman los 4 vecinos en diagonal.
+
+En esta matriz de 8 × 8 hay una «U», un cuadrado de 2 × 2 y dos píxeles sueltos, $(0, 4)$ y $(1, 5)$,
+que se tocan solo por la esquina:
+
+$$
+\begin{bmatrix}
+0&1&1&0&0&1&1&0\\ 0&1&1&0&0&1&1&0\\ 0&1&1&1&1&1&1&0\\ 0&0&0&0&0&0&0&0\\
+1&0&0&0&0&0&0&0\\ 0&1&0&0&0&1&1&0\\ 0&0&0&0&0&1&1&0\\ 0&0&0&0&0&0&0&0
+\end{bmatrix}
+$$
+
+Con conectividad 4 hay **4 manchas**; con conectividad 8, **3**, porque los dos píxeles en diagonal se
+unen.
+
+El contador usa la **4** para las manchas: dos peces que se rozan solo por una esquina quedan separados.
+En la lección 9 usará la **8** para otra cosa, las cimas de la transformada de distancia. Es la misma
+cruz que el elemento estructurante de la lección 5.
+
+## Etiquetado en dos pasadas
+
+¿Cómo encuentra OpenCV las manchas? El método clásico recorre la imagen **dos veces**, fila por fila.
+
+**1.ª pasada.** Para cada píxel de pez se miran los vecinos ya visitados: arriba e izquierda (con
+conectividad 4).
+
+- Si ninguno tiene etiqueta, se crea una **nueva**.
+- Si tienen una, se copia.
+- Si tienen **dos distintas**, se copia la menor y se anota que son **equivalentes**: pertenecen a la
+  misma mancha.
+
+**2.ª pasada.** Cada etiqueta se reemplaza por la de su grupo de equivalencias y se renumeran del 1 en
+adelante.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/etiquetado.png"
+  alt="Dos cuadrículas de 8 por 8. En la primera, la U lleva las etiquetas 1 (brazo izquierdo y fila de abajo) y 2 (brazo derecho), el píxel (0, 4) la 3, el (1, 5) la 4 y el cuadrado la 5. En la segunda, la U entera es 1, y los demás son 2, 3 y 4."
+  caption="Etiquetado de la matriz de juguete con conectividad 4. En la primera pasada, la U recibe dos etiquetas; al llegar al píxel (5, 2) se descubre que 1 y 2 son la misma mancha."
+/>
+
+En la U, el brazo derecho empieza como mancha **2** porque, al llegar a la fila 0, nada lo une con el
+brazo izquierdo. En la fila 2, el píxel $(5, 2)$ tiene arriba un 2 y a la izquierda un 1: se le pone
+1 y se anota **1 ≡ 2**. La segunda pasada convierte todos los 2 en 1. Al final hay 4 manchas, de 14, 1,
+1 y 4 píxeles.
+
+Las equivalencias se guardan con una estructura de **unión-búsqueda** (*union-find*): una lista `padre`
+donde cada etiqueta apunta a otra de su grupo, hasta llegar a la **raíz**. Anotar 1 ≡ 2 es hacer
+`padre[2] = 1`; buscar el grupo de una etiqueta es seguir los `padre` hasta la raíz.
+
+## Área, caja y centro
+
+`cv2.connectedComponentsWithStats` devuelve, además de las etiquetas, una fila de estadísticas por
+mancha: la **caja** que la contiene (esquina $x, y$, ancho y alto), el **área** en píxeles y el
+**centro** (centroide). En el cuadro 300, tras la apertura:
+
+| Mancha | Área | Centro | Toca |
+|---|---|---|---|
+| 1 | 2433 | $(872.8, 272.6)$ | — |
+| 2 | 3204 | $(999.7, 492.1)$ | — |
+| 3 | 7235 | $(48.3, 553.3)$ | izquierda |
+| 4 | 3657 | $(887.0, 559.5)$ | — |
+
+Las cajas son, por ejemplo, de 82 × 67 píxeles con la esquina en $(836, 248)$ para la mancha 1 (el pez
+aislado de arriba) y de 111 × 88 con la esquina en $(0, 509)$ para la mancha 3.
+
+La mancha 3, la de los dos peces pegados a la pared, toca el borde **izquierdo** de la ROI. El contador
+lo anota: un pez cortado por el borde se ve más pequeño de lo que es, y eso importa al separar (lección
+8) y al contar (lección 12). Con conectividad 8 el resultado es el mismo: 4 manchas.
+
+## El área mínima
+
+Después de la apertura todavía pasan manchas pequeñas: puntas de aletas, restos de peces que entran por
+el borde, ruido que sobrevivió. El contador descarta las de menos de **350 píxeles**. ¿Es un buen valor?
+Contemos todas las manchas de los 499 cuadros del video m4:
+
+<Figure
+  src="procesamiento-imagenes/imagenes/areas-m4.png"
+  alt="Histograma de las áreas de las manchas con el eje horizontal logarítmico. Las descartadas, a la izquierda de 350, van de unos 3 a 296 píxeles con un pico cerca de 5. Las que se quedan, a la derecha, van de 403 a unos 10 000 con un pico alto cerca de 3000."
+  caption="Áreas de todas las manchas de los 499 cuadros del video m4, tras la apertura. Calculado con el video m4 de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+- Hay **751 manchas** en total; **217** (el 29 %) tienen menos de 350 píxeles y se descartan.
+- Las descartadas son muy pequeñas: la mitad tiene 11 píxeles o menos y la mayor, **296**.
+- Las que se quedan tienen al menos **403** píxeles, y la mitad más de 3005: un pez entero.
+
+Entre 296 y 403 no hay ninguna mancha: el umbral de 350 cae en un hueco del histograma, así que moverlo
+un poco no cambiaría nada en este video. Un valor así se elige mirando los datos, no a ojo.
+
+## Objetos que no se mueven
+
+En el video **c3** (carpines), en el cuadro 451 aparece una **mancha borrosa** arriba a la derecha:
+algo fuera de foco cerca de la lente. Ya no se va: sigue ahí hasta el último cuadro, el 845.
+
+¿No la quita el campo plano? No: el fondo es la **mediana** de 60 cuadros repartidos en el video, y
+solo 28 de ellos (el 47 %) son del cuadro 451 en adelante. Para la mediana, la mancha es algo que pasa
+**menos de la mitad del tiempo**: no la toma por fondo. Allí el fondo vale 208, igual que alrededor
+(207). Tras el campo plano, la mancha queda oscura, pasa el umbral y la apertura, y tiene más de 350
+píxeles. Sin otra etapa, sería un «pez» en cada cuadro.
+
+La clase `Estaticos` usa una idea simple: **un pez no oscurece el mismo sitio durante mucho tiempo**.
+Cruza el canal en unos 3 cuadros. Con los parámetros del perfil (`quietos_ventana` = 10,
+`quietos_min` = 6, `quietos_fraccion` = 0.6):
+
+1. Guarda las imágenes binarias de los **últimos 10 cuadros**.
+2. Divide cada una en celdas de 4 × 4 píxeles. Una celda es oscura si al menos la mitad de sus píxeles
+   lo son.
+3. Una celda es **persistente** si estuvo oscura en **6 o más** de esos 10 cuadros.
+4. Una mancha es **estática** si al menos el **60 %** de sus píxeles caen en celdas persistentes. Se
+   descarta.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/estatico-c3.png"
+  alt="Arriba, el cuadro 478 de c3: seis carpines con cajas azules y, arriba a la derecha, una sombra borrosa redonda; su centro oscuro tiene una caja roja con el rótulo «estática» y está teñido de rojo (celdas persistentes). Abajo, una gráfica de la fracción persistente de la mancha en cada cuadro: 0 hasta el cuadro 457 y, desde el 458, casi siempre entre 0.7 y 1, con algunas caídas."
+  caption="Arriba: el cuadro 478 del video c3; en rojo, las celdas persistentes y la mancha estática; en azul, las manchas que se mueven. Abajo: la fracción persistente de las manchas en esa zona, cuadro a cuadro. Cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0, recortado y en gris."
+/>
+
+| Cuadro | Área de la mancha | Fracción persistente | ¿Estática? |
+|---|---|---|---|
+| 457 | 10 273 | 0.114 | no: un pez se le pegó |
+| 458 | 1920 | 0.878 | **sí** |
+| 459 | 1578 | 0.981 | **sí** |
+
+La mancha aparece en el cuadro 451; en el 458 ya lleva 7 de los últimos 10 cuadros oscura y se marca
+como estática. Desde ahí se marca en **360 de los 388 cuadros** que quedan. En los demás, un pez pasa
+por encima: la mancha se une con él y crece (en 16 de esos cuadros mide más de 2000 píxeles), la
+fracción persistente baja de 0.6 y la mancha entera se conserva. Es preferible así: mejor dejar pasar
+una mancha unida a un pez que perder el pez.
+
+<Callout type="cuidado" title="El límite de la regla">
+La regla supone que los peces **se mueven**. Un pez que se detiene en el canal más de 6 cuadros sería
+tomado por un objeto estático y descartado. En FCDataZJU los peces cruzan rápido, pero en un canal real
+con truchas hay que comprobarlo.
+</Callout>
+
+El filtro es **causal**: solo usa cuadros pasados, así que funciona igual en el conteo en vivo. El
+contador real añade dos atajos para que sea más rápido (no revisa las manchas que no pueden ser
+estáticas y estima las celdas por encima), pero da exactamente el mismo resultado que estos 4 pasos.
+El script del curso, con estos 4 pasos, marca las mismas 360 manchas.
+
+## En código
+
+```python title="componentes.py"
+import cv2
+import numpy as np
+from collections import deque
+
+# abierta: la binaria tras la apertura (lección 5); b: la binaria antes de abrir
+n, lab, st, cen = cv2.connectedComponentsWithStats(abierta, connectivity=4)
+manchas = [i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= 350]   # la 0 es el fondo
+
+# Estáticos: últimos 10 binarios, celdas de 4 × 4
+hist = deque(maxlen=10)
+
+def persistentes(forma):
+    H, W = forma
+    suma = sum((cv2.resize(h * 255, (W // 4, H // 4), interpolation=cv2.INTER_AREA) >= 128).astype(int)
+               for h in hist)
+    return cv2.resize((suma >= 6).astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST)
+
+if hist:
+    per = persistentes(b.shape)
+    moviles = [i for i in manchas if per[lab == i].mean() < 0.6]
+else:
+    moviles = manchas
+hist.append(b)            # el cuadro actual se guarda DESPUÉS de filtrar
+```
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="Dos peces se tocan solo por la esquina de un píxel. ¿Cuántas manchas ve el contador?"
+  options={['Una, porque se tocan', 'Dos, porque usa conectividad 4', 'Ninguna', 'Depende del área mínima']}
+  answer={1}
+  explanation="Con conectividad 4, dos píxeles solo están unidos si comparten un lado. Tocarse por la esquina no basta, así que quedan dos manchas. Con conectividad 8 serían una."
+/>
+
+<Quiz
+  question="En m4, la mayor mancha descartada mide 296 píxeles y la menor que se queda, 403. ¿Qué pasaría con area_min = 300 en lugar de 350?"
+  options={[
+    'Se perderían peces',
+    'Nada cambiaría en este video: ninguna mancha mide entre 296 y 403',
+    'Se descartarían todas las manchas',
+    'Aparecerían manchas nuevas',
+  ]}
+  answer={1}
+  explanation="El umbral cae en un hueco del histograma: cualquier valor entre 297 y 403 da el mismo resultado en m4. Por eso el valor es robusto."
+/>
+
+<Quiz
+  question="¿Por qué el campo plano no borra la mancha borrosa de c3?"
+  options={[
+    'Porque es demasiado oscura',
+    'Porque aparece en el cuadro 451 y solo 28 de los 60 cuadros del fondo son posteriores: menos de la mitad, la mediana no la toma por fondo',
+    'Porque el campo plano solo corrige las esquinas',
+    'Porque es más grande que un pez',
+  ]}
+  answer={1}
+  explanation="La mediana solo toma por fondo lo que está presente más de la mitad del tiempo. La mancha está en el 47 % de los cuadros del fondo, así que el fondo allí sigue siendo claro (208) y la mancha queda oscura tras la corrección."
+/>
+
+**Ejercicio 1.** Etiqueta con conectividad 4 y el método de dos pasadas esta imagen de 3 × 5 (un
+«peine»):
+
+$$
+\begin{bmatrix} 1 & 0 & 1 & 0 & 1 \\ 1 & 0 & 1 & 0 & 1 \\ 1 & 1 & 1 & 1 & 1 \end{bmatrix}
+$$
+
+Escribe las etiquetas provisionales, las equivalencias (y en qué píxel aparecen) y el número de manchas.
+
+<details>
+<summary>Mostrar solución</summary>
+
+Etiquetas provisionales de la 1.ª pasada:
+
+$$
+\begin{bmatrix} 1 & 0 & 2 & 0 & 3 \\ 1 & 0 & 2 & 0 & 3 \\ 1 & 1 & 1 & 1 & 1 \end{bmatrix}
+$$
+
+- En $(2, 2)$: arriba hay un 2 y a la izquierda un 1 → se pone 1 y se anota **1 ≡ 2**.
+- En $(4, 2)$: arriba hay un 3 y a la izquierda un 1 → se pone 1 y se anota **1 ≡ 3**.
+
+En la 2.ª pasada todos los 2 y 3 pasan a 1: hay **1 mancha**, de 11 píxeles.
+</details>
+
+**Ejercicio 2.** Con los parámetros del contador (`quietos_min` = 6, `quietos_fraccion` = 0.6):
+
+1. Una celda estuvo oscura en 5 de los últimos 10 cuadros. ¿Es persistente?
+2. Una mancha de 1000 píxeles tiene 550 en celdas persistentes. ¿Se descarta?
+
+<details>
+<summary>Mostrar solución</summary>
+
+1. **No**: hacen falta 6 o más cuadros oscuros de 10.
+2. **No**: su fracción persistente es $550/1000 = 0.55 < 0.6$. La mancha se considera en movimiento y
+   se conserva.
+</details>
+
+**Ejercicio 3.** Un carpín se detiene 20 cuadros en el centro del canal. ¿Qué haría el filtro de
+estáticos? ¿Qué parámetro cambiarías, y qué riesgo tiene cambiarlo?
+
+<details>
+<summary>Mostrar solución</summary>
+
+Tras 6 cuadros quieto, sus celdas serían persistentes y el pez se descartaría como estático hasta que
+vuelva a moverse: si se va justo después, podría no contarse. Se podría subir `quietos_min` y
+`quietos_ventana` (por ejemplo, 30 de 40 cuadros) para exigir más tiempo quieto. El riesgo: un objeto
+que de verdad se atasca seguiría contando como «pez» durante más cuadros antes de descartarse.
+</details>
