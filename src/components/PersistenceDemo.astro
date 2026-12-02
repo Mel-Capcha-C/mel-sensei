@@ -1,0 +1,148 @@
+---
+// The water level falls over a distance field: islands (f > t, 8-connected) appear, are born and merge.
+// Data (fields and the sweep's events) come from escena.py, so the log matches the lesson exactly.
+// Self-contained: if the data fail to load, only this box shows an error.
+import { url } from '../site.config';
+interface Props { src: string }
+const { src } = Astro.props;
+---
+<div class="pd" data-persistence-demo data-src={url(`/${src}`)}>
+  <p class="pd-label">Aplicación interactiva</p>
+  <div class="pd-row pd-cases" role="group" aria-label="Mancha"></div>
+  <p class="pd-status" aria-live="polite">Cargando…</p>
+  <canvas class="pd-img" role="img" aria-label="Mapa de la distancia de la mancha: en color, las islas que quedan sobre el agua"></canvas>
+  <label class="pd-slider"><span>Nivel del agua t (hacia la derecha, el agua baja)</span> <output></output>
+    <input type="range" min="0" step="1" value="0" /></label>
+  <div class="pd-row">
+    <button type="button" class="btn" data-act="play">▶ Bajar el agua</button>
+    <button type="button" class="btn" data-act="top">Volver arriba</button>
+  </div>
+  <ol class="pd-log" aria-label="Lo que ha pasado al bajar el agua"></ol>
+  <p class="pd-error" hidden>La aplicación no se pudo cargar. El resto de la lección funciona con normalidad.</p>
+  <noscript><p>Esta aplicación necesita JavaScript.</p></noscript>
+</div>
+
+<script>
+  type Ev = { t: number; tipo: 'nace' | 'funde'; cima: number; con?: number; razon?: number; area?: number; acepta?: boolean; en: [number, number] };
+  type Caso = { nombre: string; ancho: number; alto: number; f: number[]; cimas: { x: number; y: number; razon: number }[]; reparto: number[] | null; eventos: Ev[] };
+  type Datos = { razon: number; cima_min: number; area_cima: number; paso: number; casos: Caso[] };
+  const COLORS: [number, number, number][] = [[27, 127, 158], [212, 160, 23], [184, 58, 37], [31, 122, 77], [120, 80, 160]];
+  const fmt = (x: number, d = 2) => x.toFixed(d);
+
+  // 8-connected labelling of f > t (small grids: a stack-based flood fill is enough)
+  function islands(f: number[], w: number, h: number, t: number) {
+    const lab = new Int32Array(w * h);
+    let n = 0;
+    const peaks: number[] = [];
+    for (let i = 0; i < w * h; i++) {
+      if (lab[i] || !(f[i] > t)) continue;
+      n++; let best = i; const stack = [i]; lab[i] = n;
+      while (stack.length) {
+        const j = stack.pop()!; if (f[j] > f[best]) best = j;
+        const x = j % w, y = (j - x) / w;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const k = yy * w + xx;
+          if (!lab[k] && f[k] > t) { lab[k] = n; stack.push(k); }
+        }
+      }
+      peaks.push(best);
+    }
+    return { lab, n, peaks };
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-persistence-demo]').forEach(async (root) => {
+    const fail = (e: unknown) => { root.querySelector<HTMLElement>('.pd-error')!.hidden = false; root.querySelector<HTMLElement>('.pd-status')!.textContent = ''; console.error(e); };
+    try {
+      const datos: Datos = await (await fetch(root.dataset.src!)).json();
+      const canvas = root.querySelector('canvas')!, ctx = canvas.getContext('2d')!;
+      const status = root.querySelector<HTMLElement>('.pd-status')!, log = root.querySelector<HTMLOListElement>('.pd-log')!;
+      const input = root.querySelector<HTMLInputElement>('input')!, out = root.querySelector('output')!;
+      const casesEl = root.querySelector<HTMLElement>('.pd-cases')!;
+      let caso = datos.casos[0], levels: number[] = [], timer: number | undefined;
+
+      const select = (c: Caso) => {
+        caso = c;
+        const mx = Math.max(...c.f);
+        levels = [];
+        for (let k = 1; mx - k * datos.paso > 0.2 - 1e-9; k++) levels.push(mx - k * datos.paso);   // the counter's levels
+        canvas.width = c.ancho; canvas.height = c.alto;
+        canvas.style.aspectRatio = `${c.ancho} / ${c.alto}`;
+        input.max = String(levels.length - 1); input.value = '0';
+        casesEl.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(datos.casos[i] === c)));
+        draw();
+      };
+      datos.casos.forEach((c) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = c.nombre;
+        b.addEventListener('click', () => { stop(); select(c); }); casesEl.appendChild(b);
+      });
+
+      const draw = () => {
+        const t = levels[Number(input.value)], w = caso.ancho, h = caso.alto;
+        const { lab, n, peaks } = islands(caso.f, w, h, t);
+        // colour each island by the rank of its highest point (the main peak is always blue)
+        const order = peaks.map((p, i) => i).sort((a, b) => caso.f[peaks[b]] - caso.f[peaks[a]]);
+        const rank = new Map(order.map((i, r) => [i + 1, r]));
+        const done = Number(input.value) === levels.length - 1;
+        const rep = done ? caso.reparto : null;            // at the bottom: the split into fish, if any
+        const img = ctx.createImageData(w, h);
+        for (let i = 0; i < w * h; i++) {
+          const j = 4 * i;
+          let c: [number, number, number] = caso.f[i] > 0 ? [190, 193, 204] : [236, 238, 243];
+          if (rep && rep[i]) c = COLORS[(rep[i] - 1) % COLORS.length];
+          else if (lab[i]) c = COLORS[Math.min(rank.get(lab[i])!, COLORS.length - 1)];
+          img.data[j] = c[0]; img.data[j + 1] = c[1]; img.data[j + 2] = c[2]; img.data[j + 3] = 255;
+        }
+        ctx.putImageData(img, 0, 0);
+        out.textContent = fmt(t);
+        const past = caso.eventos.filter((e) => e.t >= t - 1e-6);
+        let res = '';
+        if (done) {
+          const k = caso.cimas.length;
+          const areas = rep ? caso.cimas.map((_, q) => rep.filter((v) => v === q + 1).length) : [];
+          res = ` · resultado: ${k} ${k === 1 ? 'pez' : 'peces'}` + (areas.length ? ` (${areas.join(' y ')} píxeles)` : '');
+        }
+        status.textContent = `t = ${fmt(t)}: ${n} ${n === 1 ? 'isla' : 'islas'} sobre el agua` + res;
+        log.replaceChildren(...past.map((e) => {
+          const li = document.createElement('li');
+          if (e.tipo === 'nace') li.textContent = `t = ${fmt(e.t)}: nace una cima de ${fmt(e.cima)}`;
+          else {
+            li.textContent = `t = ${fmt(e.t)}: la cima ${fmt(e.cima)} se funde con la ${fmt(e.con!)} · razón ${fmt(e.t)} / ${fmt(e.cima)} = ${fmt(e.razon!, 3)}, área ${e.area} → ${e.acepta ? 'pez aparte' : 'no'}`;
+            li.className = e.acepta ? 'ok' : 'no';
+          }
+          return li;
+        }));
+        log.scrollTop = log.scrollHeight;
+      };
+      const stop = () => { if (timer !== undefined) { clearInterval(timer); timer = undefined; } };
+      input.addEventListener('input', () => { stop(); draw(); });
+      root.querySelector('[data-act="top"]')!.addEventListener('click', () => { stop(); input.value = '0'; draw(); });
+      root.querySelector('[data-act="play"]')!.addEventListener('click', () => {
+        stop();
+        if (Number(input.value) >= levels.length - 1) input.value = '0';
+        timer = window.setInterval(() => {
+          if (Number(input.value) >= levels.length - 1) { stop(); return; }
+          input.value = String(Number(input.value) + 1); draw();
+        }, 120);
+      });
+      select(datos.casos[0]);
+    } catch (e) { fail(e); }
+  });
+</script>
+
+<style>
+  .pd { margin: 1.5rem 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; display: grid; gap: 0.8rem; }
+  .pd-label { margin: 0; font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+  .pd-status { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pd-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+  .pd-row :global(.btn[aria-pressed='true']) { background: var(--accent); color: var(--surface); border-color: var(--accent); }
+  .pd-img { width: 100%; max-width: 460px; height: auto; display: block; image-rendering: pixelated; border-radius: 6px; justify-self: center; }
+  .pd-slider { display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 0.5rem; font-size: var(--step--1); }
+  .pd-slider input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+  output { font-family: var(--font-mono); font-weight: 600; }
+  .pd-log { margin: 0; padding-left: 2.2rem; font-size: var(--step--1); font-family: var(--font-mono); max-height: 14rem; overflow-y: auto; }
+  .pd-log :global(li.ok) { color: var(--green); font-weight: 600; }
+  .pd-log :global(li.no) { color: var(--muted); }
+  .pd-error { margin: 0; color: var(--red); }
+</style>

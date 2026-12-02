@@ -67,6 +67,7 @@ rutas relativas sin `/` inicial (`videos/x.mp4`). KaTeX está fijado a la versi�
 | `<BayesCorridorDemo />` · `<DynamicBayesNet />` | aplicación del corredor y red bayesiana dinámica |
 | `<ThresholdLab src="cursos/<curso>/datos/x.png" value otsu alt caption />` | umbral sobre una imagen real en gris (`public/`), con histograma y conteo de manchas |
 | `<MorphGrid pattern={`…`} op="apertura" />` | matriz binaria editable (`#` = 1) con erosión, dilatación, apertura y cierre |
+| `<PersistenceDemo src="cursos/<curso>/datos/x.json" />` | el agua baja sobre un campo de distancia: islas, nacimientos y fusiones (datos de `escena.py --web`) |
 
 Ejercicios con solución oculta: `<details><summary>Mostrar solución</summary> … </details>`.
 

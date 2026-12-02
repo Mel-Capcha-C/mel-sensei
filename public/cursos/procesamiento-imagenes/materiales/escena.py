@@ -11,6 +11,7 @@ Figuras:    python escena.py --datos ruta/a/FCDataZJU --figuras carpeta_de_salid
 Requiere:   numpy, opencv-python (matplotlib solo para --figuras)
 """
 import argparse
+import json
 import os
 from collections import deque
 from pathlib import Path
@@ -977,6 +978,173 @@ def leccion8(datos, d2, figuras):
     return dict(sep=(rel, toca, f), borde=(rel3, toca3, con))
 
 
+# --- Lección 9: persistencia de cimas y reparto --------------------------------
+RAZON, CIMA_MIN, AREA_CIMA = 0.88, 7.5, 60          # pez_lubina
+PASO_NIVEL, PASO_REPARTO = 0.4, 0.8
+PERFIL_1D = [0, 4, 9, 14, 10, 5, 9, 13, 9, 4, 0]     # dos colinas con un paso bajo (5)
+PERFIL_1D_ALTO = [0, 4, 9, 14, 13.5, 12.5, 13, 9, 4, 0]   # dos colinas con un paso alto (12.5)
+# (Los valores evitan los niveles del barrido, 13.6, 13.2, …, que caen en los números pares.)
+
+
+def barrido(f, razon=RAZON, cima_min=CIMA_MIN, area_cima=AREA_CIMA, paso=PASO_NIVEL):
+    """El agua baja de paso en paso; las cimas nacen y se funden (versión de cimas_completo del contador).
+
+    Devuelve (cimas aceptadas [(fila, col, razón)], eventos). La primera cima es la más alta.
+    """
+    f = cv2.copyMakeBorder(f, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)
+    mx = float(f.max())
+    if mx <= 0:
+        return [], []
+    islas, aceptadas, eventos = [], [], []           # isla: (altura de su cima, (fila, col), área)
+    for t in np.arange(mx - paso, 0.2, -paso):
+        n, lab, st, _ = cv2.connectedComponentsWithStats((f > t).astype(np.uint8), connectivity=8)
+        nuevas = []
+        for i in range(1, n):
+            dentro = [c for c in islas if lab[c[1]] == i]
+            if not dentro:                           # nace una cima
+                x, y, w, h = st[i, :4]
+                sub = np.where(lab[y:y + h, x:x + w] == i, f[y:y + h, x:x + w], 0)
+                r, c = np.unravel_index(sub.argmax(), sub.shape)
+                nuevas.append((float(sub[r, c]), (int(r + y), int(c + x)), int(st[i, 4])))
+                eventos.append(dict(t=float(t), tipo="nace", cima=float(sub[r, c]), en=(int(c + x) - 1, int(r + y) - 1)))
+                continue
+            dentro.sort(key=lambda c: -c[0])
+            for c in dentro[1:]:                     # se funden: ¿la menor era un pez aparte?
+                ok = t < razon * c[0] and c[0] >= cima_min and c[2] >= area_cima
+                if ok:
+                    aceptadas.append((*c[1], float(t / c[0])))
+                eventos.append(dict(t=float(t), tipo="funde", cima=c[0], con=dentro[0][0], razon=float(t / c[0]),
+                                    area=c[2], acepta=bool(ok), en=(c[1][1] - 1, c[1][0] - 1)))
+            nuevas.append((dentro[0][0], dentro[0][1], int(st[i, 4])))
+        islas = nuevas
+    islas.sort(key=lambda c: -c[0])
+    for c in islas[1:]:                              # nunca se fundieron: unidas por 1-2 píxeles
+        if c[0] >= cima_min and c[2] >= area_cima:
+            aceptadas.append((*c[1], 0.01))
+    if not islas:
+        return [], eventos
+    lista = [(*islas[0][1], min([q[2] for q in aceptadas], default=0.0))] + aceptadas
+    return [(r - 1, c - 1, q) for r, c, q in lista], eventos
+
+
+def repartir(f, cimas, silueta, paso=PASO_REPARTO):
+    """Cada píxel de la mancha toma la etiqueta de su cima, creciendo por niveles descendentes."""
+    lab = np.zeros(f.shape, np.uint8)
+    for i, (r, c, _) in enumerate(cimas):
+        cv2.circle(lab, (c, r), 2, i + 1, -1)            # semilla: un disco de radio 2
+    lab[silueta == 0] = 0
+    k8 = np.ones((3, 3), np.uint8)
+    for t in [*np.arange(float(f.max()) - paso, 0, -paso), -1.0]:
+        libres = (silueta > 0) & (lab == 0) & (f > t)    # píxeles que el agua ya dejó al descubierto
+        while True:
+            vecina = cv2.dilate(lab, k8)                 # la mayor etiqueta de sus 8 vecinos
+            nuevos = libres & (vecina > 0)
+            if not nuevos.any():
+                break
+            lab[nuevos] = vecina[nuevos]
+            libres &= ~nuevos
+    return lab
+
+
+def separar(gr, toca):
+    """Pasos 2 a 5 de la separación para una mancha sospechosa: (rellena, campo, cimas, eventos, etiquetas)."""
+    rel = rellenar_huecos(gr)
+    silueta = ((gr < 255) | (rel < UMBRAL)).astype(np.uint8)
+    f, _ = campo_distancia(rel, toca)
+    cimas, eventos = barrido(f)
+    lab = repartir(f, cimas, silueta) if len(cimas) >= 2 else None
+    return rel, f, cimas, eventos, lab
+
+
+def leccion9(datos, d2, figuras, web):
+    titulo("Lección 9: dos colinas a mano")
+    f1 = np.array([PERFIL_1D], np.float32)
+    cimas, ev = barrido(f1, area_cima=1)
+    for e in ev:
+        print(f"  t = {e['t']:.1f}: {e['tipo']} " + (f"cima {e['cima']:g}" if e["tipo"] == "nace" else
+              f"la cima {e['cima']:g} con la {e['con']:g}: razón {e['t']:.1f}/{e['cima']:g} = {e['razon']:.3f} → "
+              f"{'pez aparte' if e['acepta'] else 'no'}"))
+    print(f"  cimas aceptadas (columna, razón): {[(c, round(q, 3)) for _, c, q in cimas]}")
+    cimas2, ev2 = barrido(np.array([PERFIL_1D_ALTO], np.float32), area_cima=1)
+    print(f"  perfil {PERFIL_1D_ALTO}:")
+    for e in ev2:
+        print(f"  t = {e['t']:.1f}: {e['tipo']} " + (f"cima {e['cima']:g}" if e["tipo"] == "nace" else
+              f"la cima {e['cima']:g} con la {e['con']:g}: razón {e['t']:.1f}/{e['cima']:g} = {e['razon']:.3f} → "
+              f"{'pez aparte' if e['acepta'] else 'no'}"))
+    print(f"  cimas aceptadas: {len(cimas2)}")
+
+    cap = cv2.VideoCapture(str(Path(datos) / VIDEO))
+    F = d2["F"]
+    cruz = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (APERTURA, APERTURA))
+    casos = {}
+    for k in (CUADRO, CUADRO_SEP):
+        g = preprocesar(recorte(cv2.cvtColor(leer_cuadro(cap, k), cv2.COLOR_BGR2GRAY)), F)
+        ab = cv2.morphologyEx((g < UMBRAL).astype(np.uint8), cv2.MORPH_OPEN, cruz)
+        n, lab, st, _ = cv2.connectedComponentsWithStats(ab, connectivity=4)
+        for i in range(1, n):
+            if st[i, 4] < AREA_MIN:
+                continue
+            r, gr, a, toca = mancha_completa(g, lab, st, i)
+            if solidez(r, a) > SOLIDEZ_LIBRE:
+                continue
+            rel, f, cimas, ev, et = separar(gr, toca)
+            titulo(f"Lección 9: cuadro {k}, mancha de {a} px en ({st[i, 0]}, {st[i, 1]})")
+            for e in ev:
+                if e["tipo"] == "nace":
+                    print(f"  t = {e['t']:5.2f}: nace una cima de {e['cima']:.2f} en {e['en']}")
+                else:
+                    print(f"  t = {e['t']:5.2f}: la cima {e['cima']:.2f} se funde con la {e['con']:.2f}: razón "
+                          f"{e['razon']:.3f}, área {e['area']} → {'PEZ APARTE' if e['acepta'] else 'no'}")
+            print(f"  cimas: {[(c, r_, round(q, 3)) for r_, c, q in cimas]} → {len(cimas)} pez/peces")
+            if et is not None:
+                print(f"  reparto: {[int((et == j + 1).sum()) for j in range(len(cimas))]} píxeles "
+                      f"(total {int((et > 0).sum())})")
+            casos[(k, a)] = dict(gr=gr, f=f, cimas=cimas, ev=ev, et=et)
+
+    titulo("Lección 9: en todo m4")
+    resumen = []
+
+    def cada(k, b, ab, fr, g):
+        n, lab, st, _ = cv2.connectedComponentsWithStats(ab, connectivity=4)
+        for i in range(1, n):
+            if st[i, 4] < AREA_MIN:
+                continue
+            r, gr, a, toca = mancha_completa(g, lab, st, i)
+            if solidez(r, a) <= SOLIDEZ_LIBRE:
+                _, _, cimas, _, _ = separar(gr, toca)
+                resumen.append((k, a, len(cimas), [round(q, 3) for *_, q in cimas]))
+
+    recorrer(Path(datos) / VIDEO, F, cada)
+    partes = np.bincount([c for _, _, c, _ in resumen])
+    print(f"sospechosas: {len(resumen)}; cimas por mancha (0, 1, 2, 3…): {partes.tolist()}")
+    print(f"separadas: {sum(c >= 2 for _, _, c, _ in resumen)}; peces de más: "
+          f"{sum(c - 1 for _, _, c, _ in resumen if c >= 2)}")
+    razones = sorted(q[1] for _, _, c, q in resumen if c >= 2)
+    print(f"razón de las separaciones: mínima {min(razones)}, mediana {np.median(razones):.3f}, máxima {max(razones)}")
+
+    v = casos[(CUADRO_SEP, 6858)]
+    w_ = casos[(CUADRO, 7235)]
+    if web:
+        def empaquetar(c, nombre):
+            f = c["f"]
+            return dict(nombre=nombre, ancho=int(f.shape[1]), alto=int(f.shape[0]),
+                        f=[round(float(x), 3) for x in f.ravel()],
+                        cimas=[dict(x=int(cc), y=int(rr), razon=round(q, 3)) for rr, cc, q in c["cimas"]],
+                        reparto=None if c["et"] is None else c["et"].ravel().astype(int).tolist(),
+                        eventos=[{**e, "t": round(e["t"], 2), "cima": round(e["cima"], 2),
+                                  **({"con": round(e["con"], 2), "razon": round(e["razon"], 3)} if e["tipo"] == "funde" else {})}
+                                 for e in c["ev"]])
+        datos_web = dict(razon=RAZON, cima_min=CIMA_MIN, area_cima=AREA_CIMA, paso=PASO_NIVEL,
+                         casos=[empaquetar(v, f"Cuadro {CUADRO_SEP}: la pareja en V"),
+                                empaquetar(w_, f"Cuadro {CUADRO}: la pareja contra la pared")])
+        Path(web).mkdir(parents=True, exist_ok=True)
+        with open(Path(web) / "persistencia.json", "w") as fh:
+            json.dump(datos_web, fh, separators=(",", ":"))
+        print(f"datos para la aplicación de persistencia: {Path(web) / 'persistencia.json'}")
+    if figuras:
+        figuras_leccion9(figuras, v)
+
+
 # --- Figuras -----------------------------------------------------------------
 TINTA, SUAVE, ACENTO, ORO, LINEA = "#1c1c2e", "#565a6e", "#1b7f9e", "#8a6a00", "#d8dbe6"
 CREDITO = "Cuadro 300 del video m4 de FCDataZJU (Zhou, 2022), CC BY 4.0"
@@ -1492,6 +1660,62 @@ def figuras_leccion8(carpeta, pesa, exacta, gr, rel, capas, f, cimas, gr3, con, 
     print(f"\nFiguras de la lección 8 guardadas en {carpeta}")
 
 
+def figuras_leccion9(carpeta, v):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap
+    estilo(plt)
+    carpeta = Path(carpeta)
+    f = v["f"]
+    colores = ["#1b7f9e", "#d4a017", "#b83a25", "#1f7a4d"]
+
+    # 1) El agua baja: islas a cuatro niveles
+    niveles = (16.0, 12.0, 4.0, 1.0)
+    fig, axs = plt.subplots(1, 4, figsize=(12.5, 3.1))
+    for ax, t in zip(axs, niveles):
+        n, lab = cv2.connectedComponents((f > t).astype(np.uint8), connectivity=8)
+        img = np.ones((*f.shape, 3)) * 0.93
+        img[f > 0] = 0.75
+        for i in range(1, n):
+            ys, xs = np.nonzero(lab == i)
+            alt = f[ys, xs].max()
+            col = colores[0] if abs(alt - f.max()) < 1e-3 else colores[1]
+            img[ys, xs] = matplotlib.colors.to_rgb(col)
+        ax.imshow(img, interpolation="nearest")
+        ax.set_title(f"nivel t = {t:g}: {n - 1} " + ("isla" if n - 1 == 1 else "islas"), fontsize=10.5, color=TINTA)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_color(LINEA)
+    fig.tight_layout()
+    fig.savefig(carpeta / "barrido-302.png")
+    plt.close(fig)
+
+    # 2) El reparto en dos peces
+    et = v["et"]
+    fig, axs = plt.subplots(1, 2, figsize=(9, 3.6))
+    axs[0].imshow(v["gr"], cmap="gray", vmin=0, vmax=255)
+    axs[0].set_title(f"cuadro {CUADRO_SEP}: una mancha", fontsize=10.5, color=TINTA)
+    img = np.ones((*et.shape, 3)) * 0.93
+    for j in range(1, et.max() + 1):
+        img[et == j] = matplotlib.colors.to_rgb(colores[(j - 1) % len(colores)])
+    axs[1].imshow(img, interpolation="nearest")
+    for rr, cc, _ in v["cimas"]:
+        axs[1].plot(cc, rr, "o", ms=7, mfc="white", mec=TINTA, mew=1.5)
+    areas = [int((et == j + 1).sum()) for j in range(len(v["cimas"]))]
+    axs[1].set_title(f"dos peces: {areas[0]} y {areas[1]} píxeles", fontsize=10.5, color=TINTA)
+    for ax in axs:
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_color(LINEA)
+    fig.tight_layout()
+    fig.savefig(carpeta / "reparto-302.png")
+    plt.close(fig)
+    print(f"\nFiguras de la lección 9 guardadas en {carpeta}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", default=os.environ.get("FCDATAZJU", "FCDataZJU"),
@@ -1514,6 +1738,7 @@ def main():
     leccion6(args.datos, d2, d5, args.figuras)
     leccion7(args.datos, d2, d3, d5, args.figuras)
     leccion8(args.datos, d2, args.figuras)
+    leccion9(args.datos, d2, args.figuras, args.web)
 
 
 if __name__ == "__main__":

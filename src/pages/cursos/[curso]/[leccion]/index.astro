@@ -14,6 +14,7 @@ import EllipseLab from '../../../../components/EllipseLab.astro';
 import BeliefHistogram from '../../../../components/BeliefHistogram.astro';
 import ThresholdLab from '../../../../components/ThresholdLab.astro';
 import MorphGrid from '../../../../components/MorphGrid.astro';
+import PersistenceDemo from '../../../../components/PersistenceDemo.astro';
 import { url } from '../../../../site.config';
 import { getCourses, getLessons, lessonSlug, formatMinutes, formatDate } from '../../../../lib/content';
 
@@ -80,7 +81,7 @@ const materials = d.materials.map((m) => ({ ...m, href: url(`${base}materiales/$
       )}
 
       <div class="prose">
-        <Content components={{ Callout, Quiz, Figure, BayesCorridorDemo, DynamicBayesNet, Ayuda, NormalDemo, EllipseLab, BeliefHistogram, ThresholdLab, MorphGrid }} />
+        <Content components={{ Callout, Quiz, Figure, BayesCorridorDemo, DynamicBayesNet, Ayuda, NormalDemo, EllipseLab, BeliefHistogram, ThresholdLab, MorphGrid, PersistenceDemo }} />
       </div>
 
       {slides && (

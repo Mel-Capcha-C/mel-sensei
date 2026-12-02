@@ -1,0 +1,267 @@
+---
+title: "Persistencia: cuántas montañas son peces"
+course: procesamiento-imagenes
+order: 9
+duration: 40
+description: "El agua baja sobre el relieve de la distancia: las cimas nacen y se funden. Una cima es un pez aparte si el paso que la une a otra es bajo; después, cada píxel se reparte entre los peces."
+objectives:
+  - Describir el barrido de niveles y registrar cuándo nace y cuándo se funde cada cima.
+  - Aplicar la regla del contador (razón, cima mínima y área) para decidir si una cima es un pez aparte.
+  - Explicar por qué la pareja de la pared no se separa en el cuadro 300 y sí en el 302.
+  - Repartir los píxeles de una mancha entre sus peces con crecimiento de regiones por niveles.
+prerequisites:
+  - "Lección 8: la transformada de distancia"
+slides: procesamiento-imagenes/persistencia
+video:
+  src: videos/AguaQueBaja.mp4
+  poster: videos/AguaQueBaja.jpg
+  title: "El agua que baja"
+  caption: "Dos colinas: cuando el paso entre ellas es bajo, la cima menor vive mucho antes de fundirse y es un pez aparte; con un paso alto, se funde enseguida."
+materials:
+  - title: escena.py
+    file: escena.py
+    description: "Calcula todos los números y figuras del curso. Necesita FCDataZJU: «python escena.py --datos ruta/a/FCDataZJU»."
+  - title: animaciones_manim.py
+    file: animaciones_manim.py
+    description: "La animación del agua que baja (escena AguaQueBaja), con Manim: «manim -qh animaciones_manim.py AguaQueBaja»."
+updated: 2026-12-02
+---
+
+## Demasiadas cimas
+
+En la lección 8, la distancia convirtió cada mancha en un relieve. La pareja en V del cuadro 302 mostró
+dos montañas. Pero un relieve real tiene también **montículos**: un pez curvo, una aleta o un borde
+irregular dejan pequeños máximos locales a lo largo de la cresta. ¿Cuáles son peces y cuáles no?
+
+La respuesta del contador es mirar **cuánto sobresale** cada cima de las demás. Para medirlo, imagina que
+el relieve se inunda y el agua **baja** poco a poco.
+
+## El agua que baja
+
+El nivel del agua $t$ empieza justo debajo de la cima más alta y baja de 0.4 en 0.4. En cada nivel, las
+**islas** son las zonas del relieve que quedan sobre el agua, $f(x, y) > t$, agrupadas con conectividad 8.
+Al bajar el agua pasan dos cosas:
+
+- **Nace** una cima: aparece una isla nueva. Su cima es el punto más alto de esa isla.
+- **Se funden** dos islas: el agua baja tanto que las une. Ese nivel es el **paso** entre las dos cimas:
+  la altura mínima del mejor camino de una a la otra.
+
+Cada cima «vive» desde que nace (su altura) hasta que se funde con una más alta (el paso). Una cima que
+vive mucho, comparada con su altura, es una montaña de verdad; una que se funde casi enseguida es un
+montículo. Esta idea se llama **persistencia topológica**.
+
+### Dos colinas a mano
+
+Con un perfil de una sola fila, $[0, 4, 9, 14, 10, 5, 9, 13, 9, 4, 0]$:
+
+| Nivel $t$ | Qué pasa |
+|---|---|
+| 13.6 | nace la cima de **14** |
+| 12.8 | nace la cima de **13** |
+| 4.8 | la cima de 13 se funde con la de 14: el agua bajó del paso, 5 |
+
+La cima de 13 vivió desde 13 hasta 4.8. Con un paso alto, $[0, 4, 9, 14, 13.5, 12.5, 13, 9, 4, 0]$, la cima de
+13 nace igual en 12.8, pero se funde enseguida, en 12.4: es un montículo en la ladera de la otra.
+
+## La regla del contador
+
+Cuando dos islas se funden en el nivel $t$, la cima menor $c$ es un **pez aparte** si cumple las tres
+condiciones (`cimas` en
+[`separacion.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/separacion.py),
+perfil `pez_lubina`):
+
+$$
+\begin{aligned}
+&\text{razón} = \frac{t}{c} < 0.88 \quad (\texttt{razon}) \\
+&c \ge 7.5 \quad (\texttt{cima\_min}) \\
+&\text{área de su isla} \ge 60 \text{ px} \quad (\texttt{area\_cima})
+\end{aligned} \tag{1}
+$$
+
+- La **razón** compara el paso con la altura de la cima: con 0.88, el paso tiene que estar al menos un
+  12 % por debajo. Es una medida **relativa**: vale igual para un pez grande y para uno pequeño.
+- La **cima mínima** pide que el pez tenga al menos unos 15 píxeles de grosor (7.5 a cada lado del
+  centro).
+- El **área** descarta las islas de unos pocos píxeles.
+
+Si dos islas no llegan a fundirse nunca (estaban unidas por un hilo de 1 o 2 píxeles que la distancia no
+ve), la menor se acepta con razón 0.01, si cumple las otras dos condiciones.
+
+En las dos colinas: $4.8 / 13 = 0.369 < 0.88$, así que el primer perfil son **dos peces**; con el paso
+alto, $12.4 / 13 = 0.954$, es **uno** <Ayuda>En los dos perfiles se ignora aquí el área, porque una fila de píxeles no llega a 60. Las alturas 14 y 13 sí pasan la cima mínima de 7.5.</Ayuda>.
+
+## Tres manchas reales
+
+Baja el agua sobre las dos parejas: la V del cuadro 302 y la pareja contra la pared del cuadro 300. La
+lista de abajo muestra cada cima que nace y cada fusión, con su razón.
+
+<PersistenceDemo src="cursos/procesamiento-imagenes/datos/persistencia.json" />
+
+<Figure
+  src="procesamiento-imagenes/imagenes/barrido-302.png"
+  alt="La V del cuadro 302 a cuatro niveles del agua. Con t = 16 solo asoma, en azul, el centro del pez de abajo. Con t = 12 aparece también, en dorado, el centro del pez de arriba. Con t = 4 las dos islas son casi los dos peces enteros, todavía separadas. Con t = 1 se han unido en una sola isla."
+  caption="El agua baja sobre la distancia de la pareja en V del cuadro 302: dos islas nacen y solo se unen cerca del fondo. Calculado a partir de un cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+**La V del cuadro 302.** Nace la cima de 18.78 (el pez de abajo) y, más abajo, la de 13.99 (el de arriba).
+Dos montículos de 13.78 y 13.66 se funden enseguida, con razones 0.956 y 0.965: no. Uno de 2.80 tiene
+razón 0.850, pero no llega a la cima mínima: no. Y la cima de 13.99 solo se une a la de 18.78 en
+$t = 1.18$:
+
+$$
+\text{razón} = \frac{1.18}{13.99} = 0.084 < 0.88
+$$
+
+con un área de 2562 píxeles: **pez aparte**. La mancha son **dos peces**.
+
+**El pez curvo del cuadro 300 (mancha 1).** Su cresta tiene tres montículos (13.32, 12.93 y 11.73) que se
+funden con la cima principal con razones de 0.965 a 0.970 y áreas de 1 píxel: **un pez**. La solidez lo
+marcó como sospechoso (lección 7), y la persistencia lo deja entero.
+
+**La pareja de la pared del cuadro 300 (mancha 3).** Aquí solo **nace una cima**, de 33.79, y nunca
+aparece otra. Los dos cuerpos se solapan tanto que forman una sola montaña en forma de «C»: no hay
+segunda cima que pueda pasar la regla. En este cuadro, el contador ve **un pez**.
+
+<Callout type="nota" title="Separar no siempre es posible">
+Ninguna regla de forma puede separar dos peces que en la imagen son una sola montaña. En el cuadro 300
+la pareja cuenta como un pez; dos cuadros después, en V, como dos. El seguimiento de las lecciones 10 a
+12 junta lo que se ve en varios cuadros. Aun así, el contador cuenta 198 de los 200 peces de m4: los que
+faltan nunca se separan de su grupo en todo su paso.
+</Callout>
+
+En todo m4, de las **208 manchas sospechosas**, 183 tienen una sola cima, **23 se separan en dos** y
+**2 en tres**: 27 peces que, sin este paso, se habrían perdido. Las razones de esas separaciones van de
+0.01 a 0.872, con mediana 0.270.
+
+## Repartir los píxeles
+
+Saber que hay dos cimas no basta: para seguir a cada pez hace falta su silueta, su caja y su área. La
+etapa `repartir` reparte los píxeles de la mancha con un **crecimiento de regiones por niveles**, como si
+el agua volviera a subir desde las cimas:
+
+1. En cada cima se pone una **semilla**: un disco de radio 2 con su etiqueta (1, 2, …).
+2. Se baja de nuevo el nivel, ahora de 0.8 en 0.8. En cada nivel, los píxeles que quedan al descubierto
+   ($f > t$) toman la etiqueta de algún vecino ya etiquetado (de sus 8 vecinos, la mayor), y se repite
+   hasta que no cambie nada.
+3. En el último paso se reparten todos los píxeles que queden.
+
+Como se crece **desde lo alto hacia lo bajo**, cada pez se queda primero con su cuerpo y las dos regiones
+se encuentran en el paso, el estrechamiento entre los dos peces.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/reparto-302.png"
+  alt="Izquierda: la pareja en V del cuadro 302 en gris, una sola mancha. Derecha: la misma mancha repartida en dos colores, azul el pez de abajo y dorado el de arriba, con un punto blanco en cada cima; la frontera está en el punto de contacto."
+  caption="El reparto de la pareja del cuadro 302 en dos peces, con sus cimas. Calculado a partir de un cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+La mancha de 6858 píxeles queda en dos peces de **3544 y 3314** píxeles. Cada uno sale con su caja y su
+área, como si hubiera sido una mancha suelta: son las **detecciones** que usará el seguimiento.
+
+<Callout type="idea" title="¿Por qué no cv2.watershed?">
+OpenCV ya tiene un reparto por inundación, `cv2.watershed`. El primer prototipo del contador lo usaba y
+tenía un defecto conocido: solo asignaba alrededor del 22 % del área de la mancha. El contador actual hace
+su propio crecimiento, de pocas líneas, que reparte **todos** los píxeles y es fácil de comprobar.
+</Callout>
+
+## En código
+
+```python title="persistencia.py"
+import cv2
+import numpy as np
+
+def barrido(f, razon=0.88, cima_min=7.5, area_cima=60, paso=0.4):
+    """Cimas aceptadas [(fila, col, razón)]; la primera es la más alta."""
+    f = cv2.copyMakeBorder(f, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)
+    islas, aceptadas = [], []                # isla: (altura de la cima, (fila, col), área)
+    for t in np.arange(f.max() - paso, 0.2, -paso):
+        n, lab, st, _ = cv2.connectedComponentsWithStats((f > t).astype(np.uint8), connectivity=8)
+        nuevas = []
+        for i in range(1, n):
+            dentro = sorted((c for c in islas if lab[c[1]] == i), key=lambda c: -c[0])
+            if not dentro:                   # nace una cima: el punto más alto de la isla
+                ys, xs = np.nonzero(lab == i)
+                k = f[ys, xs].argmax()
+                nuevas.append((float(f[ys[k], xs[k]]), (ys[k], xs[k]), int(st[i, 4])))
+                continue
+            for c in dentro[1:]:             # se funden: ¿la menor era un pez aparte?
+                if t < razon * c[0] and c[0] >= cima_min and c[2] >= area_cima:
+                    aceptadas.append((*c[1], t / c[0]))
+            nuevas.append((dentro[0][0], dentro[0][1], int(st[i, 4])))
+        islas = nuevas
+    islas.sort(key=lambda c: -c[0])
+    aceptadas += [(*c[1], 0.01) for c in islas[1:] if c[0] >= cima_min and c[2] >= area_cima]
+    primera = (*islas[0][1], min([q for *_, q in aceptadas], default=0.0))
+    return [(r - 1, c - 1, q) for r, c, q in [primera] + aceptadas]
+```
+
+`escena.py` incluye también `repartir`. Con las dos funciones se obtienen las mismas cimas y el mismo
+reparto que el contador en las 208 manchas sospechosas de m4.
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="Dos cimas se funden en t = 10. La menor mide 12. ¿Es un pez aparte, con razón = 0.88 y cima mínima 7.5? (Su área es grande.)"
+  options={['Sí: la razón es 0.833 < 0.88', 'No: la razón es 1.2', 'No: la cima es menor que la otra', 'Sí, porque 12 > 10']}
+  answer={0}
+  explanation="Razón = t / c = 10 / 12 = 0.833, menor que 0.88. Además 12 ≥ 7.5 y el área es suficiente: es un pez aparte."
+/>
+
+<Quiz
+  question="¿Por qué la pareja de la pared del cuadro 300 no se separa?"
+  options={[
+    'Porque su razón es 0.95',
+    'Porque su segunda cima es menor que 7.5',
+    'Porque en su distancia solo nace una cima: los dos cuerpos forman una sola montaña',
+    'Porque toca el borde de la ROI',
+  ]}
+  answer={2}
+  explanation="Al bajar el agua solo aparece una isla, con la cima de 33.79, y nunca nace otra. Sin una segunda cima no hay nada que la regla pueda aceptar. En el cuadro 302, ya en V, sí hay dos."
+/>
+
+<Quiz
+  question="En el reparto, ¿por qué se crece desde los niveles altos hacia los bajos?"
+  options={[
+    'Porque es más rápido',
+    'Para que cada pez se quede primero con su cuerpo y las regiones se encuentren en el estrechamiento entre los peces',
+    'Para que los dos peces tengan la misma área',
+    'Porque cv2.watershed lo exige',
+  ]}
+  answer={1}
+  explanation="Lo alto del relieve es el centro de cada cuerpo. Creciendo desde ahí hacia abajo, las dos regiones avanzan por sus cuerpos y se encuentran en el paso, el punto de contacto: la frontera natural entre los dos peces."
+/>
+
+**Ejercicio 1.** Aplica el barrido (de 0.4 en 0.4, empezando en 13.6) a $[0, 4, 9, 14, 10, 5, 9, 13, 9, 4, 0]$ y
+a $[0, 4, 9, 14, 13.5, 12.5, 13, 9, 4, 0]$. ¿En qué nivel nace cada cima y en cuál se funden? Calcula la razón
+y decide cuántos peces hay en cada perfil (ignora el área).
+
+<details>
+<summary>Mostrar solución</summary>
+
+- **Primer perfil:** la cima de 14 nace en 13.6 y la de 13 en 12.8 (el primer nivel por debajo de 13). Se
+  funden en 4.8, el primer nivel por debajo del paso, 5. Razón $4.8/13 = 0.369 < 0.88$ y $13 \ge 7.5$:
+  **dos peces**.
+- **Segundo perfil:** las cimas nacen igual, en 13.6 y 12.8, pero se funden en 12.4, el primer nivel por
+  debajo del paso, 12.5. Razón $12.4/13 = 0.954 \ge 0.88$: **un pez**.
+</details>
+
+**Ejercicio 2.** Una cima de 6 se funde con otra mayor en $t = 0.5$, con un área de 300 píxeles. Su razón
+es $0.5/6 = 0.083$. ¿Es un pez aparte? ¿Qué condición falla, y por qué tiene sentido?
+
+<details>
+<summary>Mostrar solución</summary>
+
+**No.** La razón y el área pasan, pero la cima mide 6, menos que `cima_min` = 7.5. Una cima de 6 significa
+que el objeto mide unos 12 píxeles de grosor en su parte más ancha: demasiado delgado para ser una
+lubina de FCDataZJU. Suele ser una aleta o la cola de otro pez.
+</details>
+
+**Ejercicio 3.** En la V del cuadro 302, el montículo de 13.78 nace en 13.58 y se funde en 13.18 con la cima
+de 13.99. ¿Qué razón tiene? ¿Habría sido un pez si su área fuera grande?
+
+<details>
+<summary>Mostrar solución</summary>
+
+Razón $= 13.18 / 13.78 = 0.956$. Es mayor que 0.88, así que **no** sería un pez aparte aunque su área fuera
+grande: el paso que lo une a la cima de 13.99 está solo un 4 % por debajo de su altura. Es un montículo en
+la cresta del mismo pez.
+</details>

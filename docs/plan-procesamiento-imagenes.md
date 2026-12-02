@@ -1,7 +1,7 @@
 # Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
 
 - **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
-- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 8 escritas (2026-12-02).
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 9 escritas (2026-12-02).
 - **Fuentes:** el contador de peces de Mel, repositorio público
   <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
   `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
@@ -91,7 +91,7 @@ Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 | **Parte 3** | **Separar peces que se tocan** | | | |
 | 7 | `07-forma.mdx` | Contorno, envolvente convexa, **solidez**; relleno de huecos (brillos que crean cuellos falsos) | `solidez`, `rellenar_huecos` | escrita (falta revisión de Mel) |
 | 8 | `08-distancia.mdx` | **Transformada de distancia** (euclidiana, chamfer, máscara 5×5 de OpenCV); promedio en tres umbrales; cortes en el borde de la ROI | `campo_distancia` | escrita (falta revisión de Mel) |
-| 9 | `09-persistencia.mdx` | Barrido de niveles: nacimiento y fusión de **cimas**, `razon` y `cima_min` (persistencia topológica); reparto por **crecimiento de regiones**; por qué no `cv2.watershed` (el defecto del prototipo). Animación Manim del «agua que baja» | `cimas_completo`, `repartir` | pendiente |
+| 9 | `09-persistencia.mdx` | Barrido de niveles: nacimiento y fusión de **cimas**, `razon` y `cima_min` (persistencia topológica); reparto por **crecimiento de regiones**; por qué no `cv2.watershed` (el defecto del prototipo). Animación Manim del «agua que baja» | `cimas_completo`, `repartir` | escrita (falta revisión de Mel) |
 | **Parte 4** | **Del cuadro al video: seguir y contar** | | | |
 | 10 | `10-movimiento.mdx` | Modelo de movimiento: salto polinomial en (x, y), residuo **AR(1)**, incertidumbre que crece con los pasos; ajuste por **mínimos cuadrados** (calibración) y votación de desplazamientos (calibración automática) | `_prediccion`, `perfil.salto`, `calibracion`, `autocalibracion` | pendiente |
 | 11 | `11-asociacion.mdx` | **Razón de verosimilitudes** «mismo pez» vs «salió uno y entró otro»; colas pesadas (mezcla de gaussianas); **algoritmo húngaro** con un ejemplo 3×3 a mano | `_puntaje`, `paso` | pendiente |
@@ -107,8 +107,8 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
 
 - `ThresholdLab`: deslizador de umbral sobre un cuadro real con su histograma (lecciones 4 y 6).
 - `MorphGrid`: matriz 8×8 editable con erosión / dilatación / apertura paso a paso (lección 5).
-- `PersistenceDemo`: el nivel baja y las cimas nacen y se funden (lección 9).
-- Manim: portada del curso; la mediana temporal de un píxel (2, **hecha**); el barrido de niveles (9);
+- `PersistenceDemo`: el nivel baja y las cimas nacen y se funden (lección 9, **hecho**).
+- Manim: portada del curso; la mediana temporal de un píxel (2, **hecha**); el barrido de niveles (9, **hecha**);
   predicción + asociación húngara en tres cuadros (11).
 
 ## Pendientes y notas para la próxima sesión
@@ -162,7 +162,13 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
   `escena.py` es idéntico al del contador (diferencia 0.0) en las manchas de los cuadros 300 y 302.
   Los peces cruzan el canal en ~3 cuadros: no suponer que un pez sigue en el mismo sitio dos cuadros
   después.
-- Siguiente: lección 9 (persistencia de cimas, `razon` = 0.88, `cima_min` = 7.5, reparto por crecimiento
-  de regiones; animación Manim del «agua que baja» y aplicación `PersistenceDemo`). En m4, 25 de las
-  208 manchas sospechosas se separan; el cuadro 302 da razón 0.08.
+- **Lección 9 escrita** (2026-12-02): barrido de niveles propio (`barrido` en `escena.py`, igual a
+  `cimas_completo`) y reparto (`repartir`, igual al del contador): mismas cimas en las 208 sospechosas de
+  m4 (183 con 1 cima, 23 con 2, 2 con 3 → 27 peces recuperados) y el mismo reparto del cuadro 302
+  (3544 + 3314). La pareja de la pared del cuadro 300 tiene una sola cima (33.79): no se separa.
+  Interactivo `PersistenceDemo` (datos en `datos/persistencia.json`, generados con `--web`; el número de
+  islas coincide con OpenCV en todos los niveles) y animación `AguaQueBaja` (40 s, perfiles 1D de juguete;
+  sus valores evitan los niveles del barrido, que caen en números pares).
+- Siguiente: lección 10 (modelo de movimiento: salto polinomial, residuo AR(1), mínimos cuadrados,
+  calibración automática). Empieza la Parte 4.
 - Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.
