@@ -3,14 +3,17 @@
 //   npm run shot -- /cursos/bayes-filter/prediccion-y-creencia/
 //   npm run shot -- /cursos/bayes-filter/prediccion-y-creencia/ "figure.bh"     solo ese elemento (el primero)
 //   npm run shot -- /cursos/filtro-kalman/normal/presentacion/#/2              una diapositiva (espera la transición)
-//   añade --live para capturar el sitio publicado
+//   añade --live para capturar el sitio publicado, o --base http://127.0.0.1:4322/mel-sensei para `astro dev` (borradores)
 //
 // Guarda los PNG en .capturas/ (carpeta ignorada por git). Requiere el servidor corriendo (`npm run preview`).
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
-const args = process.argv.slice(2).filter((a) => a !== '--live');
-const BASE = process.argv.includes('--live') ? 'https://mel-capcha-c.github.io/mel-sensei' : 'http://127.0.0.1:4321/mel-sensei';
+const argv = process.argv.slice(2);
+const iBase = argv.indexOf('--base');
+const base = iBase >= 0 ? argv[iBase + 1] : null;
+const args = argv.filter((a, i) => a !== '--live' && i !== iBase && i !== iBase + 1);
+const BASE = (argv.includes('--live') ? 'https://mel-capcha-c.github.io/mel-sensei' : base ?? 'http://127.0.0.1:4321/mel-sensei').replace(/\/$/, '');
 const [path = '/', selector] = args;
 mkdirSync('.capturas', { recursive: true });
 const name = path.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'portada';

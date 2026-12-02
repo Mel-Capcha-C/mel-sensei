@@ -1,7 +1,7 @@
 # Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
 
 - **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
-- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`, sin lecciones escritas.
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lección 1 escrita (2026-12-01).
 - **Fuentes:** el contador de peces de Mel, repositorio público
   <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
   `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
@@ -62,10 +62,15 @@ versión didáctica del contador y sabe por qué cada parámetro del perfil (`um
 
 Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 
-- **Video de referencia** de FCDataZJU (lubina, carpeta `200`, p. ej. `m4`: 200 peces, cuenta 198):
-  un cuadro vacío para el fondo, un cuadro con un pez aislado, uno con peces en contacto y una
-  secuencia corta para tracking. El script fija qué cuadros (número de video y de cuadro) y los
-  recorta/reduce para el sitio. Las cajas de `labels/` sirven de verdad de terreno.
+- **Video de referencia:** `MicropterusSalmoides/200/videos/m4.mp4` (200 lubinas, el contador cuenta
+  198; 499 cuadros, MPEG-4, «30 fps» según el archivo). **Cuadro 300**: cuatro peces (uno aislado arriba,
+  dos sueltos abajo a la derecha, dos pegados a la pared). Píxel de pez (940, 309), BGR (69, 82, 105),
+  gris 87; borde superior del pez en la columna 940 entre y = 287 (180) e y = 288 (122). Fondo: mediana
+  de 60 cuadros repartidos en el video.
+- **Ojo:** las imágenes de `images/<video>/` del dataset **no** son los cuadros del video: están
+  recortadas al canal (≈ 81 px a la izquierda, 54 arriba, un poco giradas) y reescaladas a 1280×720;
+  sus cajas de `labels/` están en esas coordenadas. El sitio usa los cuadros del **video** (lo que ve el
+  contador). Si se usan las cajas como verdad de terreno, hay que transformarlas.
 - **Matriz de juguete 8×8** para las cuentas a mano (umbral, erosión, etiquetado, distancia).
 - Parámetros con los valores de `canal_fcdatazju` + `pez_lubina` (`nivel` = 200, `gauss` = 3,
   `fondo_cuadros` = 60, `umbral` = 146, `apertura` = 3, `area_min` = 350, `solidez_libre` = 0,94,
@@ -76,7 +81,7 @@ Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 | # | Lección (archivo) | Contenido | Fuente (contador) | Estado |
 |---|---|---|---|---|
 | **Parte 1** | **La imagen y su preparación** | | | |
-| 1 | `01-imagen-digital.mdx` | El problema (contar truchas en un canal), por qué sin IA; el dataset FCDataZJU; imagen como matriz, píxel, coordenadas, luminancia Y desde BGR, histograma, ROI (a mano y automática con el fondo vacío) y giro de 90° / cambio de escala a 1280×720 | README, `segmentacion.recortar`, `roi.detectar`, `perfil.fx/fy` | pendiente |
+| 1 | `01-imagen-digital.mdx` | El problema (contar truchas en un canal), por qué sin IA; el dataset FCDataZJU; imagen como matriz, píxel, coordenadas, luminancia Y desde BGR, histograma, ROI (a mano y automática con el fondo vacío) y giro de 90° / cambio de escala a 1280×720 | README, `segmentacion.recortar`, `roi.detectar`, `perfil.fx/fy` | escrita (falta revisión de Mel) |
 | 2 | `02-campo-plano.mdx` | Retroiluminación no uniforme; fondo por **mediana temporal** (por qué la mediana y no la media cuando pasa un pez); ganancia nivel/fondo; saturación a 255 | `ganancia`, `campo_plano` | pendiente |
 | 3 | `03-filtrado.mdx` | Ruido; **convolución** y correlación; kernel gaussiano 3×3 separable; bordes de la imagen | `suavizar` | pendiente |
 | **Parte 2** | **Segmentación** | | | |
@@ -108,10 +113,16 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
 
 ## Pendientes y notas para la próxima sesión
 
-- **Entorno:** el entorno `manim` del VPS no tiene OpenCV. Antes de la lección 1:
-  `~/.local/micromamba/envs/manim/bin/pip install opencv-python-headless scipy` (comprobar que
-  `getStructuringElement(MORPH_ELLIPSE, (3, 3))` da la cruz, como se supone en la lección 5).
-- Elegir los cuadros de FCDataZJU en `escena.py` (vacío, pez aislado, peces en contacto, secuencia).
-- Crear `src/content/cursos/procesamiento-imagenes/curso.md` (`status: borrador`, cita del dataset),
-  `materiales/escena.py` y la lección 1.
+- **Lección 1 escrita** (2026-12-01): lección, presentación (8 diapositivas), figuras y `escena.py`.
+  Esperando la revisión de Mel en `npx astro dev --port 4322` (el curso es borrador: no sale en el sitio
+  publicado).
+- **Entorno:** el entorno `manim` ya tiene OpenCV 5.1.0, SciPy y matplotlib (2026-12-01). El contador usa
+  OpenCV 4.10 en la Pi: si un número difiere entre versiones, decir cuál se usó (el script lo imprime).
+- `escena.py` necesita el dataset: `--datos /home/mel/data/claude/fish_count_PDI/Fish_Counter_v02/21601548/FCDataZJU`
+  y `--figuras src/content/cursos/procesamiento-imagenes/imagenes` para regenerar las figuras.
+- `npm run shot` admite ahora `--base http://127.0.0.1:4322/mel-sensei` para capturar borradores (con
+  `astro dev` corriendo). Con `fullPage`, las imágenes de más abajo salen en blanco (carga diferida):
+  capturarlas con un selector, p. ej. `"figure >> nth=2"`.
+- **Portada provisional:** el cuadro 300 recortado a la ROI. Pendiente una portada Manim (`sim3blue1brown`).
+- Siguiente: lección 2 (campo plano). La lección 1 ya adelanta que las esquinas sin corregir bajan de 146.
 - Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.

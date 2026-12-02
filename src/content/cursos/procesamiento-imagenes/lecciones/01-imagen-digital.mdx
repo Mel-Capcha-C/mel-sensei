@@ -1,0 +1,362 @@
+---
+title: "La imagen digital"
+course: procesamiento-imagenes
+order: 1
+duration: 35
+description: "El problema de contar peces, la imagen como matriz de números, el gris, el histograma y la zona que se analiza."
+objectives:
+  - Explicar qué problema resuelve el contador y por qué usa técnicas clásicas.
+  - Leer y escribir píxeles de una imagen con las coordenadas (x, y) de OpenCV y el índice [fila, columna] de NumPy.
+  - Convertir un píxel de color (B, G, R) a gris con la fórmula de la luminancia.
+  - Calcular e interpretar el histograma de una imagen.
+  - Recortar la zona de interés (ROI) y pasar coordenadas a la escala normalizada 1280 × 720.
+prerequisites:
+  - Python básico (listas, funciones)
+  - Matrices (filas, columnas, índices)
+slides: procesamiento-imagenes/imagen-digital
+materials:
+  - title: escena.py
+    file: escena.py
+    description: "Calcula todos los números y figuras de la lección. Necesita FCDataZJU descargado: «python escena.py --datos ruta/a/FCDataZJU»."
+updated: 2026-12-01
+---
+
+## El problema: contar peces en un canal
+
+Los peces pasan de un estanque a otro por un **canal** poco profundo con el fondo iluminado desde
+abajo. Una cámara mira desde arriba: el fondo se ve blanco y cada pez es una **sombra oscura**. El
+programa tiene que decir cuántos peces cruzaron.
+
+Usaremos un video del conjunto de datos FCDataZJU: el **m4**, con **200 lubinas**, 499 cuadros de
+1280 × 720 píxeles a 30 cuadros por segundo (según el archivo). El contador de este curso,
+[Fish_Counter_PDI](https://github.com/Mel-Capcha-C/Fish_Counter_PDI), cuenta **198**: los dos que
+faltan nunca se separan de un grupo durante todo su paso.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/cuadro-ejes.png"
+  alt="Canal blanco visto desde arriba con cuatro lubinas: una arriba a la derecha, dos abajo a la derecha y dos que se tocan junto a la pared izquierda. Los ejes x hacia la derecha e y hacia abajo parten de la esquina superior izquierda; un rectángulo discontinuo marca la ROI y un círculo rojo marca el píxel (940, 309)."
+  caption="El cuadro 300 del video m4 con los ejes de la imagen y la zona que se analiza (ROI). Cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0; ejes y anotaciones añadidos."
+/>
+
+El cuadro muestra ya las dificultades del curso: la pared oscura a la izquierda, el fondo más oscuro
+en las esquinas, dos peces que se tocan y un pez que se ve en tres o cuatro cuadros seguidos y no
+debe contarse tres o cuatro veces.
+
+<Callout type="idea" title="¿Por qué sin inteligencia artificial?">
+Una red neuronal (CNN, YOLO) necesita miles de imágenes etiquetadas del mismo canal y el mismo pez, y
+cuando falla es difícil saber por qué. Aquí el fondo es blanco y los peces oscuros: una cadena de
+operaciones clásicas basta. Cada etapa se puede **ver** y cada parámetro tiene un significado físico
+(«más oscuro que 146», «más grande que 350 píxeles»). Además corre en una Raspberry Pi 5 en unos
+10 ms por cuadro. El precio: depende de una buena iluminación y hay que calibrarlo para cada canal.
+</Callout>
+
+## Las etapas del contador
+
+Cada lección del curso es una etapa, en el mismo orden en que el contador procesa cada cuadro
+([`fishcounter/core/`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/tree/vivo-camara/fishcounter/core)):
+
+| Etapa | Qué hace | Lección |
+|---|---|---|
+| Imagen, gris y ROI | pasa a gris y se queda con el canal | 1 |
+| Campo plano | iguala la iluminación del fondo | 2 |
+| Suavizado | reduce el ruido | 3 |
+| Umbral | separa pez (1) de fondo (0) | 4 |
+| Apertura | borra puntos sueltos | 5 |
+| Componentes y estáticos | agrupa los píxeles en manchas; quita las que no se mueven | 6 |
+| Forma, distancia, persistencia | parte las manchas con varios peces | 7–9 |
+| Movimiento y asociación | une cada pez con el del cuadro anterior | 10–11 |
+| Conteo | cuenta cada trayectoria una vez | 12 |
+
+## Una imagen es una matriz
+
+Para el programa, el cuadro es una **matriz de números**. Cada elemento es un **píxel**:
+
+- Una imagen en gris es una matriz de **720 filas × 1280 columnas**. Cada valor va de 0 (negro) a
+  255 (blanco): un entero sin signo de 8 bits (`uint8`).
+- Una imagen en color tiene **tres canales** por píxel. Al leer el cuadro con OpenCV se obtiene un
+  arreglo de forma `(720, 1280, 3)`: 2 764 800 números <Ayuda>720 × 1280 = 921 600 píxeles, y cada uno tiene 3 valores: 921 600 × 3 = 2 764 800.</Ayuda>.
+
+Las coordenadas siguen la convención de OpenCV: el origen $(0, 0)$ está en la **esquina superior
+izquierda**, $x$ es la **columna** (crece hacia la derecha) e $y$ es la **fila** (crece hacia
+**abajo**, al revés que en la geometría de la escuela). Escribiremos la imagen como $f(x, y)$.
+
+<Callout type="cuidado" title="NumPy pone la fila primero">
+En NumPy el píxel $(x, y)$ se lee `f[y, x]`: primero la fila, luego la columna. El píxel rojo de la
+figura, en $x = 940$, $y = 309$, es `gris[309, 940]`. En cambio, las funciones de OpenCV que reciben
+un punto (dibujar un círculo, un rectángulo) lo reciben como `(x, y)`. Confundirlos es el error más
+común del curso.
+</Callout>
+
+Si ampliamos un recorte de 10 × 10 píxeles en el borde superior del pez, aparecen los números:
+
+<Figure
+  src="procesamiento-imagenes/imagenes/zoom-valores.png"
+  alt="Cuadrícula de 10 por 10 píxeles con su valor de gris: las cuatro primeras filas (y = 283 a 286) valen entre 206 y 220; la fila 287 vale 180; desde la fila 288 los valores bajan a entre 118 y 163."
+  caption="Valores de gris en las columnas 935–944 y filas 283–292 del cuadro 300: arriba el fondo, abajo el pez. El recuadro dorado marca el píxel (940, 287). Recorte en gris de un cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+En la columna 940, el fondo vale entre 208 y 216 hasta la fila 286. La fila 287 vale **180** (medio fondo, medio
+pez) y la 288, **122**: ya estamos dentro del pez. El borde no es un salto limpio: la lente y el
+movimiento lo difuminan en uno o dos píxeles.
+
+<Callout type="nota" title="¿Por qué hay tantos valores repetidos?">
+Filas enteras valen 213, 208 o 216. El video está **comprimido** (MPEG-4): el compresor trabaja por
+bloques de 8 × 8 píxeles y guarda los parecidos casi con el mismo valor. En el fondo, que es liso, se nota mucho; dentro del pez,
+que tiene más detalle, menos.
+</Callout>
+
+## Del color al gris: la luminancia
+
+Para contar no hace falta el color: basta saber si un píxel es oscuro o claro. Se pasa a **gris** con
+la **luminancia** (norma ITU-R BT.601), que pesa más el verde porque el ojo es más sensible a él:
+
+$$
+Y = 0.299\,R + 0.587\,G + 0.114\,B \tag{1}
+$$
+
+redondeado al entero más cercano. Los pesos suman 1, así que un píxel blanco
+$(255, 255, 255)$ sigue valiendo 255.
+
+<Callout type="cuidado" title="OpenCV guarda BGR, no RGB">
+Un píxel en OpenCV es `(B, G, R)`: azul, verde, rojo, en ese orden. Si aplicas la fórmula (1) con
+los valores en otro orden, el gris sale mal.
+</Callout>
+
+**Ejemplo.** Dos píxeles del cuadro 300:
+
+| Píxel $(x, y)$ | $(B, G, R)$ | $Y$ | Gris |
+|---|---|---|---|
+| fondo $(640, 360)$ | $(224, 227, 225)$ | 226.06 <Ayuda>0.299 × 225 + 0.587 × 227 + 0.114 × 224 = 67.28 + 133.25 + 25.54 = 226.06</Ayuda> | **226** |
+| pez $(940, 309)$ | $(69, 82, 105)$ | 87.39 <Ayuda>0.299 × 105 + 0.587 × 82 + 0.114 × 69 = 31.40 + 48.13 + 7.87 = 87.39</Ayuda> | **87** |
+
+`cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)` da exactamente lo mismo en los 921 600 píxeles del cuadro.
+El fondo es casi blanco y casi gris (los tres canales son parecidos); el pez es marrón, con más rojo
+que azul. El promedio simple $(B + G + R)/3$ daría 85.33 <Ayuda>(69 + 82 + 105) / 3 = 256 / 3 = 85.33</Ayuda> para el pez: aquí la diferencia
+es pequeña, pero con colores puros no. Un verde puro da 150 y un azul puro, solo 29.
+
+¿Por qué el pez es oscuro? La luz viene de **abajo**: el fondo la deja pasar y el pez la tapa. Es una
+**sombra**, por eso el contador busca «lo que sea más oscuro que el fondo» y no un color.
+
+## El histograma
+
+El **histograma** de una imagen en gris cuenta cuántos píxeles tienen cada valor:
+
+$$
+\begin{aligned}
+h(v) &= \#\{(x, y) : f(x, y) = v\}, \\
+v &= 0, 1, \dots, 255
+\end{aligned} \tag{2}
+$$
+
+Sumando todas las barras se obtienen todos los píxeles: $\sum_v h(v) = 921\,600$. El histograma no
+dice **dónde** está cada píxel, solo **cuántos** hay de cada gris, y con eso basta para ver si
+fondo y peces se pueden separar.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/histograma.png"
+  alt="Histograma en escala logarítmica. Los dos histogramas tienen un pico alto entre 200 y 230. El del cuadro completo tiene muchos más píxeles entre 0 y 140 que el de la ROI; la línea discontinua en 146 separa la zona oscura."
+  caption="Histograma del cuadro 300 en gris, completo y solo dentro de la ROI, agrupando los niveles de 4 en 4. El eje vertical es logarítmico: cada línea es 10 veces la anterior. Calculado a partir de un cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+| | Píxeles | Moda | Mediana | Menores que 146 |
+|---|---|---|---|---|
+| Cuadro completo | 921 600 | 226 | 207 | 115 983 (12.58 %) <Ayuda>Suma de las barras de 0 a 145: 115 983 píxeles. 115 983 / 921 600 = 0.1258.</Ayuda> |
+| Solo la ROI | 830 376 | 226 | 209 | 41 674 (5.02 %) <Ayuda>Suma de las barras de 0 a 145 dentro de la ROI: 41 674. 41 674 / 830 376 = 0.0502.</Ayuda> |
+
+- La **moda** (el valor más frecuente) es 226: el fondo blanco del canal.
+- Los peces son pocos píxeles comparados con el fondo. Sin la escala logarítmica, toda la zona oscura
+  quedaría pegada al eje.
+- Fuera de la ROI hay 74 309 píxeles oscuros más <Ayuda>115 983 − 41 674 = 74 309, el 64 % de los 115 983.</Ayuda>: casi todos son la pared y la sombra de arriba, más un trozo de los dos peces pegados a la pared. Recortar la ROI quita el 64 % de los píxeles oscuros.
+
+El valor **146** de la línea discontinua es el umbral del contador: lo que quede por debajo es pez.
+Pero el contador lo aplica **después** de corregir la iluminación (lección 2). En la imagen sin
+corregir, las esquinas del canal también bajan de 146 y se confundirían con peces; los 41 674 píxeles
+oscuros de la ROI incluyen esas esquinas.
+
+## La zona de interés (ROI)
+
+La **ROI** (*region of interest*) es el rectángulo de la imagen que se analiza. Todo lo que queda
+fuera (paredes, rieles, bordes del canal) se ignora. En el contador se define con cuatro márgenes en
+píxeles. Para el canal de FCDataZJU (perfil `canal_fcdatazju`):
+
+| Margen | Parámetro | Píxeles |
+|---|---|---|
+| izquierda | `roi_x0` | 66 |
+| arriba | `roi_y0` | 36 |
+| derecha | `roi_der` | 0 |
+| abajo | `roi_inf` | 0 |
+
+En NumPy, recortar es solo indexar: `gris[36:720, 66:1280]`, una imagen de **1214 × 684**
+<Ayuda>Ancho: 1280 − 66 − 0 = 1214 columnas. Alto: 720 − 36 − 0 = 684 filas.</Ayuda>, el 90.1 % del cuadro
+<Ayuda>1214 × 684 = 830 376 píxeles; 830 376 / 921 600 = 0.901.</Ayuda>. Es lo que hace `recortar` en
+[`segmentacion.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/segmentacion.py):
+recorta y pasa a gris en una línea. No copia datos: el recorte es una **vista** de la matriz original.
+
+¿Por qué 66 y 36? Mira el **fondo** del canal vacío (la mediana de 60 cuadros, que veremos en la
+lección 2) y promedia cada columna y cada fila:
+
+<Figure
+  src="procesamiento-imagenes/imagenes/perfiles-fondo.png"
+  alt="Dos gráficas. Izquierda: gris medio por columna, que sube de 40 en x = 0 a unos 185 en x = 55 y luego queda plano; líneas verticales en 52 (automática) y 66 (perfil). Derecha: gris medio por fila, que sube suavemente de 88 en y = 0 a 200 en y = 100; líneas en 0 (automática) y 36 (perfil)."
+  caption="Gris medio del fondo por columna (filas 100–599) y por fila (columnas 200–1099). La línea punteada es el límite de «oscuro» de la ROI automática. Calculado con el video m4 de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+- **Columnas:** la pared ocupa las primeras ~45 columnas. El gris medio sube de 40 en $x = 0$ a 185
+  en $x = 60$ y después casi no cambia. El margen de 66 deja la pared fuera con holgura.
+- **Filas:** arriba no hay una pared, sino una **sombra** que se aclara poco a poco: 88 en $y = 0$,
+  150 en $y = 35$ y 171 en $y = 45$. El margen de 36 corta la parte más oscura.
+
+### ROI automática
+
+En el contador en vivo la ROI también se puede **detectar sola** con el fondo vacío
+([`roi.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/roi.py)).
+Solo usa un umbral y conteos por filas y columnas:
+
+1. Un píxel del fondo es **oscuro** si vale menos que el 25 % del gris bien iluminado (el percentil
+   90 del fondo): $0.25 \times 226.5 = 56.6$ <Ayuda>El percentil 90 del fondo de m4 es 226.5: el 90 % de sus píxeles valen 226.5 o menos. 0.25 × 226.5 = 56.6.</Ayuda>.
+2. Una columna tiene una **estructura** (pared, riel) si tiene 30 píxeles oscuros o más.
+3. Se elige el tramo más largo de columnas sin estructuras, y dentro de él el de filas.
+4. Se deja una holgura de 8 píxeles hacia cada estructura encontrada.
+
+Con el fondo de m4 da **52, 0, 0, 0**. A la izquierda coincide con lo que se ve: la última columna
+con estructura es la 43, y se suma la holgura <Ayuda>Las columnas sin estructura empiezan en x = 44; 44 + 8 = 52.</Ayuda>. Arriba no recorta
+nada: la sombra (88 en el borde) nunca baja de 56.6, así que para la regla no es «oscura». El margen
+del perfil (36) se eligió a mano mirando los resultados; la detección automática es un buen punto de
+partida, no la última palabra.
+
+## Coordenadas normalizadas
+
+El modelo de movimiento del contador (lección 10) mide posiciones y saltos en píxeles de un cuadro de
+**1280 × 720**. Para que sirva con cualquier ROI, cada posición dentro de la ROI se **estira** a ese
+tamaño con dos factores (`fx` y `fy` en `perfil.py`):
+
+$$
+\begin{aligned}
+f_x &= \frac{1280}{\text{ancho de la ROI}} \\[4pt]
+f_y &= \frac{720}{\text{alto de la ROI}}
+\end{aligned} \tag{3}
+$$
+
+En FCDataZJU, $f_x = 1280/1214 = 1.0544$ y $f_y = 720/684 = 1.0526$. El píxel del pez $(940, 309)$
+queda en $(874, 273)$ dentro de la ROI <Ayuda>Se restan los márgenes: 940 − 66 = 874 y 309 − 36 = 273.</Ayuda> y en
+$(921.5, 287.4)$ en coordenadas normalizadas <Ayuda>874 × 1.0544 = 921.5 y 273 × 1.0526 = 287.4.</Ayuda>.
+
+<Callout type="nota" title="Un canal vertical">
+El modelo supone que los peces cruzan **de izquierda a derecha**. En la instalación real con la
+Raspberry Pi suben por la imagen, así que el cuadro se **gira 90°** y mide 720 × 1280. Con sus márgenes,
+la ROI es de 674 × 1072, y $f_x = 1.899$, $f_y = 0.672$: un desplazamiento horizontal se estira casi al
+doble y uno vertical se encoge. Por eso, en un canal nuevo, el modelo de movimiento se vuelve a
+calibrar.
+</Callout>
+
+## En código
+
+```python title="imagen.py"
+import cv2
+import numpy as np
+
+cap = cv2.VideoCapture("FCDataZJU/MicropterusSalmoides/200/videos/m4.mp4")
+cap.set(cv2.CAP_PROP_POS_FRAMES, 300)     # ir al cuadro 300
+ok, bgr = cap.read()                      # (720, 1280, 3), uint8, BGR
+
+gris = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+print(bgr[309, 940], gris[309, 940])      # [ 69  82 105] 87   ← fila, columna
+
+# La misma luminancia con NumPy (RGB = BGR al revés)
+Y = np.rint(bgr[..., ::-1] @ [0.299, 0.587, 0.114])
+print((Y == gris).all())                  # True
+
+# ROI del perfil canal_fcdatazju
+x0, y0, der, inf = 66, 36, 0, 0
+roi = gris[y0:720 - inf, x0:1280 - der]   # 684 filas × 1214 columnas
+fx, fy = 1280 / roi.shape[1], 720 / roi.shape[0]
+
+# Histograma: dos formas equivalentes
+h = np.bincount(roi.ravel(), minlength=256)
+h_cv = cv2.calcHist([roi], [0], None, [256], [0, 256]).ravel()
+print(h.argmax(), h[:146].sum())          # 226 41674
+```
+
+El script completo de la lección, con las figuras, es `escena.py` (en los materiales).
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="En NumPy, ¿cómo lees el gris del píxel de la columna 940 y la fila 309?"
+  options={['gris[940, 309]', 'gris[309, 940]', 'gris(940, 309)', 'gris[940][309]']}
+  answer={1}
+  explanation="NumPy indexa primero la fila (y) y después la columna (x): gris[y, x] = gris[309, 940]. Las funciones de OpenCV que reciben un punto, en cambio, usan (x, y)."
+/>
+
+<Quiz
+  question="Un píxel verde puro (B, G, R) = (0, 255, 0) y uno rojo puro (0, 0, 255). ¿Qué gris da cada uno con la fórmula de la luminancia?"
+  options={['Los dos dan 85', 'Verde 150 y rojo 76', 'Verde 76 y rojo 150', 'Verde 255 y rojo 255']}
+  answer={1}
+  explanation="Verde: 0.587 × 255 = 149.7 → 150. Rojo: 0.299 × 255 = 76.2 → 76. El verde pesa casi el doble porque el ojo es más sensible a él."
+/>
+
+<Quiz
+  question="¿Para qué sirve recortar la ROI antes de buscar peces?"
+  options={[
+    'Para que la imagen se vea con más brillo',
+    'Para quitar las paredes y bordes oscuros, que se confundirían con peces',
+    'Para convertir la imagen a gris',
+    'Para que el histograma tenga 256 barras',
+  ]}
+  answer={1}
+  explanation="La pared y la sombra del borde son oscuras como un pez. En el cuadro 300, recortar la ROI quita el 64 % de los píxeles más oscuros que 146, casi todos de la pared."
+/>
+
+**Ejercicio 1.** En la columna 940 del cuadro 300, el píxel de la fila 287 vale
+$(B, G, R) = (173, 181, 180)$ y el de la fila 288, $(112, 120, 129)$. Calcula el gris de los dos con la
+fórmula (1). ¿Cuál está dentro del pez, si «pez» es más oscuro que 146?
+
+<details>
+<summary>Mostrar solución</summary>
+
+- Fila 287: $0.299 \cdot 180 + 0.587 \cdot 181 + 0.114 \cdot 173 = 53.82 + 106.25 + 19.72 = 179.79 \to 180$.
+- Fila 288: $0.299 \cdot 129 + 0.587 \cdot 120 + 0.114 \cdot 112 = 38.57 + 70.44 + 12.77 = 121.78 \to 122$.
+
+Solo el de la fila 288 ($122 < 146$) es pez. El de la 287 ($180$) es el borde difuminado: más oscuro
+que el fondo (216), pero no lo bastante.
+</details>
+
+**Ejercicio 2.** El canal de la Raspberry Pi mide 720 × 1280 (ya girado) y su perfil tiene los márgenes
+`roi_x0 = 15`, `roi_y0 = 81`, `roi_der = 31` y `roi_inf = 127`. Escribe el recorte en NumPy y calcula
+el tamaño de la ROI, $f_x$ y $f_y$.
+
+<details>
+<summary>Mostrar solución</summary>
+
+El recorte es `gris[81:1280 - 127, 15:720 - 31]` = `gris[81:1153, 15:689]`.
+
+- Ancho: $720 - 15 - 31 = 674$ columnas. Alto: $1280 - 81 - 127 = 1072$ filas.
+- $f_x = 1280 / 674 = 1.899$ y $f_y = 720 / 1072 = 0.672$.
+</details>
+
+**Ejercicio 3.** Este es el recorte `gris[286:290, 937:941]` del cuadro 300 (filas 286 a 289,
+columnas 937 a 940):
+
+$$
+\begin{bmatrix}
+216 & 216 & 216 & 216 \\
+180 & 180 & 180 & 180 \\
+146 & 132 & 123 & 122 \\
+145 & 137 & 130 & 128
+\end{bmatrix}
+$$
+
+Escribe su histograma (solo los valores que aparecen), cuenta los píxeles más oscuros que 146 y
+calcula la mediana.
+
+<details>
+<summary>Mostrar solución</summary>
+
+- Histograma: $h(216) = 4$, $h(180) = 4$ y una vez cada uno: 122, 123, 128, 130, 132, 137, 145 y 146.
+  Suma: $4 + 4 + 8 = 16$ píxeles.
+- Más oscuros que 146: los 7 valores de 122 a 145. **El 146 no cuenta**: la regla es «menor que 146».
+- Mediana: ordenados, los valores 8.º y 9.º son 146 y 180, así que la mediana es
+  $(146 + 180)/2 = 163$.
+
+Casi la mitad del recorte (7 de 16) es pez: estamos justo en el borde.
+</details>
