@@ -1,7 +1,7 @@
 # Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
 
 - **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
-- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 7 escritas (2026-12-02).
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 8 escritas (2026-12-02).
 - **Fuentes:** el contador de peces de Mel, repositorio público
   <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
   `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
@@ -90,7 +90,7 @@ Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 | 6 | `06-componentes.mdx` | Conectividad 4 y 8 (el contador usa 4 para las manchas y 8 para las cimas: por qué); **etiquetado en dos pasadas** (unión-búsqueda); área y caja; `area_min`; **supresión de estáticos** por persistencia temporal | `componentes`, `Estaticos` | escrita (falta revisión de Mel) |
 | **Parte 3** | **Separar peces que se tocan** | | | |
 | 7 | `07-forma.mdx` | Contorno, envolvente convexa, **solidez**; relleno de huecos (brillos que crean cuellos falsos) | `solidez`, `rellenar_huecos` | escrita (falta revisión de Mel) |
-| 8 | `08-distancia.mdx` | **Transformada de distancia** (euclidiana, chamfer, máscara 5×5 de OpenCV); promedio en tres umbrales; cortes en el borde de la ROI | `campo_distancia` | pendiente |
+| 8 | `08-distancia.mdx` | **Transformada de distancia** (euclidiana, chamfer, máscara 5×5 de OpenCV); promedio en tres umbrales; cortes en el borde de la ROI | `campo_distancia` | escrita (falta revisión de Mel) |
 | 9 | `09-persistencia.mdx` | Barrido de niveles: nacimiento y fusión de **cimas**, `razon` y `cima_min` (persistencia topológica); reparto por **crecimiento de regiones**; por qué no `cv2.watershed` (el defecto del prototipo). Animación Manim del «agua que baja» | `cimas_completo`, `repartir` | pendiente |
 | **Parte 4** | **Del cuadro al video: seguir y contar** | | | |
 | 10 | `10-movimiento.mdx` | Modelo de movimiento: salto polinomial en (x, y), residuo **AR(1)**, incertidumbre que crece con los pasos; ajuste por **mínimos cuadrados** (calibración) y votación de desplazamientos (calibración automática) | `_prediccion`, `perfil.salto`, `calibracion`, `autocalibracion` | pendiente |
@@ -156,6 +156,13 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
   también es sospechoso, 0.905); en m4, 326 de 534 manchas libres; relleno de huecos con el pez curvo
   de la mancha 1 del cuadro 285 (huecos de 1, 10 y 35 px a 105). Las funciones propias de `escena.py`
   dan los mismos conteos que `separacion.py`.
-- Siguiente: lección 8 (transformada de distancia: euclidiana, chamfer 5×5 de OpenCV, promedio en tres
-  umbrales, cortes en el borde de la ROI).
+- **Lección 8 escrita** (2026-12-02). Hallazgo: la «pareja de la pared» del cuadro 300 cruza el canal
+  junta y en el **cuadro 302** forma una V (mancha de 6858 px): es el ejemplo de separación de las
+  lecciones 8 y 9. En el cuadro 300 el contador NO la separa (una sola cima). `campo_distancia` de
+  `escena.py` es idéntico al del contador (diferencia 0.0) en las manchas de los cuadros 300 y 302.
+  Los peces cruzan el canal en ~3 cuadros: no suponer que un pez sigue en el mismo sitio dos cuadros
+  después.
+- Siguiente: lección 9 (persistencia de cimas, `razon` = 0.88, `cima_min` = 7.5, reparto por crecimiento
+  de regiones; animación Manim del «agua que baja» y aplicación `PersistenceDemo`). En m4, 25 de las
+  208 manchas sospechosas se separan; el cuadro 302 da razón 0.08.
 - Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.

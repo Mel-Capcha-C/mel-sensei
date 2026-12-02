@@ -851,6 +851,132 @@ def leccion7(datos, d2, d3, d5, figuras):
         figuras_leccion7(figuras, recortes, sols, ejemplo)
 
 
+# --- Lección 8: transformada de distancia -------------------------------------
+CUADRO_SEP = 302                  # los dos peces pegados a la pared en el cuadro 300, ya en V
+BORDE_ROI = 12                    # píxeles que se añaden al lado cortado por la ROI
+
+
+def mancha_completa(g, lab, st, i):
+    """Como mancha(), y además qué bordes de la ROI toca (con la tolerancia de 1 px del contador)."""
+    r, gr, a = mancha(g, lab, st, i)
+    x, y, w, h, _ = (int(v) for v in st[i])
+    H, W = g.shape
+    return r, gr, a, (x <= 1, x + w >= W - 1, y <= 1, y + h >= H - 1)
+
+
+def campo_distancia(gris, toca, borde=True):
+    """Distancia media al fondo con los tres umbrales; un corte en el borde de la ROI no cuenta como fondo."""
+    h, w = gris.shape
+    izq, der, arr, aba = toca if borde else (False,) * 4
+    b = [BORDE_ROI if t else 1 for t in (arr, aba, izq, der)]
+    tipo = cv2.BORDER_REPLICATE if (izq or der or arr or aba) else cv2.BORDER_CONSTANT
+    cruz = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    o, capas = np.zeros((h, w), np.float32), []
+    for T in UMBRALES:
+        k = (gris < T).astype(np.uint8)
+        if T < UMBRAL:
+            k = cv2.morphologyEx(k, cv2.MORPH_OPEN, cruz)      # el núcleo, sin hilos sueltos
+        q = cv2.copyMakeBorder(k, *b, tipo, value=0)
+        for lado, t in zip((np.s_[0], np.s_[-1], np.s_[:, 0], np.s_[:, -1]), (arr, aba, izq, der)):
+            if not t:
+                q[lado] = 0                                      # lado no cortado: ahí empieza el fondo
+        d = cv2.distanceTransform(q, cv2.DIST_L2, 5)[b[0]:b[0] + h, b[2]:b[2] + w]
+        capas.append(d)
+        o += d
+    return o / len(UMBRALES), capas
+
+
+def preparar(gr):
+    """Relleno de huecos y silueta ampliada, como analizar() del contador."""
+    rel = rellenar_huecos(gr)
+    return rel
+
+
+def leccion8(datos, d2, figuras):
+    titulo("Lección 8: la distancia en una pesa de juguete")
+    pesa = np.zeros((9, 15), np.uint8)
+    pesa[1:8, 1:8] = 1                                      # cuadrado de 7 × 7
+    pesa[4:6, 8:14] = 1                                     # barra de 2 de alto
+    pesa[3:8, 10:15] = 1
+    pesa[:, 14] = 0
+    exacta = cv2.distanceTransform(pesa, cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    m5 = cv2.distanceTransform(pesa, cv2.DIST_L2, 5)
+    m3 = cv2.distanceTransform(pesa, cv2.DIST_L2, 3)
+    l1 = cv2.distanceTransform(pesa, cv2.DIST_L1, 3)
+    print(f"pesa:\n{pesa}")
+    print(f"euclidiana exacta:\n{np.round(exacta, 2)}")
+    print(f"máscara 5×5 de OpenCV:\n{np.round(m5, 2)}")
+    print(f"distancia en (4, 4) [centro del cuadrado]: exacta {exacta[4, 4]:.3f}  5×5 {m5[4, 4]:.3f}  "
+          f"3×3 {m3[4, 4]:.3f}  manhattan {l1[4, 4]:.0f}")
+    print(f"en la barra (9, 4): exacta {exacta[4, 9]:.3f}; en el cuadrado chico (12, 5): {exacta[5, 12]:.3f}")
+    for x, y in ((5, 4), (6, 4), (7, 4)):
+        print(f"({x}, {y}): exacta {exacta[y, x]:.4f}  5×5 {m5[y, x]:.4f}  3×3 {m3[y, x]:.4f}")
+    print("pesos de la máscara 5×5 de OpenCV para DIST_L2: a = 1, b = 1.4, c = 2.1969; 3×3: a = 0.955, b = 1.3693")
+
+    rect = np.zeros((5, 7), np.uint8)
+    rect[1:4, 1:6] = 1
+    print(f"ejercicio: rectángulo 3×5\n{rect}\n → distancia exacta\n{cv2.distanceTransform(rect, cv2.DIST_L2, cv2.DIST_MASK_PRECISE)}")
+    for dx, dy, pasos in ((2, 2, "2b"), (3, 1, "c + a"), (4, 2, "2c")):
+        aprox = {"2b": 2 * 1.4, "c + a": 2.1969 + 1, "2c": 2 * 2.1969}[pasos]
+        print(f"desplazamiento ({dx}, {dy}): exacta {np.hypot(dx, dy):.4f}; máscara 5×5 = {pasos} = {aprox:.4f}")
+
+    titulo(f"Lección 8: dos peces que se tocan (cuadro {CUADRO_SEP})")
+    cap = cv2.VideoCapture(str(Path(datos) / VIDEO))
+    F = d2["F"]
+    g = preprocesar(recorte(cv2.cvtColor(leer_cuadro(cap, CUADRO_SEP), cv2.COLOR_BGR2GRAY)), F)
+    ab = cv2.morphologyEx((g < UMBRAL).astype(np.uint8), cv2.MORPH_OPEN,
+                          cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (APERTURA, APERTURA)))
+    n, lab, st, cen = cv2.connectedComponentsWithStats(ab, connectivity=4)
+    grandes = [i for i in range(1, n) if st[i, 4] >= AREA_MIN]
+    for j, i in enumerate(grandes):
+        print(f"mancha {j}: caja ({st[i, 0]}, {st[i, 1]}) {st[i, 2]}×{st[i, 3]}  área {st[i, 4]}  "
+              f"centro ({cen[i][0]:.0f}, {cen[i][1]:.0f})")
+    i = max(grandes, key=lambda i: st[i, 4] if st[i, 0] > 600 else 0)    # la grande de la derecha
+    r, gr, a, toca = mancha_completa(g, lab, st, i)
+    print(f"la mancha de los dos peces: área {a}; solidez {solidez(r, a):.3f}")
+    rel = preparar(gr)
+    f, capas = campo_distancia(rel, toca)
+    for T, c in zip(UMBRALES, capas):
+        print(f"  T = {T}: {int((c > 0).sum())} píxeles de pez, distancia máxima {c.max():.2f}")
+    print(f"  promedio: máximo {f.max():.2f} en (x, y) = {tuple(int(v) for v in np.unravel_index(f.argmax(), f.shape)[::-1])}")
+    # Las dos cimas (máximos locales en 8-vecindad) y el perfil entre ellas
+    loc = (f == cv2.dilate(f, np.ones((3, 3), np.uint8))) & (f > 3)
+    ys, xs = np.nonzero(loc)
+    orden = np.argsort(-f[ys, xs])
+    cimas = []
+    for k in orden:
+        if all(np.hypot(xs[k] - x, ys[k] - y) > 15 for x, y in cimas):
+            cimas.append((int(xs[k]), int(ys[k])))
+        if len(cimas) == 2:
+            break
+    (x1, y1), (x2, y2) = cimas
+    print(f"  máximos locales: ({x1}, {y1}) altura {f[y1, x1]:.2f} y ({x2}, {y2}) altura {f[y2, x2]:.2f}")
+    exa = cv2.distanceTransform(np.pad((rel < UMBRAL).astype(np.uint8), 1), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    apr = cv2.distanceTransform(np.pad((rel < UMBRAL).astype(np.uint8), 1), cv2.DIST_L2, 5)
+    print(f"  5×5 frente a exacta (umbral {UMBRAL}): error máximo {np.abs(apr - exa).max():.2f}, "
+          f"medio {np.abs(apr - exa)[exa > 0].mean():.3f}")
+
+    titulo("Lección 8: el pez cortado por el borde (cuadro 300, mancha 3)")
+    g3 = preprocesar(recorte(cv2.cvtColor(leer_cuadro(cap, CUADRO), cv2.COLOR_BGR2GRAY)), F)
+    ab3 = cv2.morphologyEx((g3 < UMBRAL).astype(np.uint8), cv2.MORPH_OPEN,
+                           cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (APERTURA, APERTURA)))
+    n3, lab3, st3, _ = cv2.connectedComponentsWithStats(ab3, connectivity=4)
+    i3 = [i for i in range(1, n3) if st3[i, 4] >= AREA_MIN and st3[i, 0] == 0][0]
+    r3, gr3, a3, toca3 = mancha_completa(g3, lab3, st3, i3)
+    rel3 = preparar(gr3)
+    con, _ = campo_distancia(rel3, toca3)
+    sin, _ = campo_distancia(rel3, toca3, borde=False)
+    for nombre, c in (("con el borde tratado", con), ("sin tratar el borde", sin)):
+        y, x = np.unravel_index(c.argmax(), c.shape)
+        print(f"  {nombre}: máximo {c.max():.2f} en (x, y) = ({x}, {y}); en la columna 0, máximo {c[:, 0].max():.2f}")
+    print(f"  toca: izq {toca3[0]}, der {toca3[1]}, arriba {toca3[2]}, abajo {toca3[3]}")
+
+    if figuras:
+        tira = [recorte(leer_cuadro(cap, k))[..., ::-1] for k in (CUADRO, CUADRO + 1, CUADRO_SEP)]
+        figuras_leccion8(figuras, pesa, exacta, gr, rel, capas, f, cimas, gr3, con, sin, tira)
+    return dict(sep=(rel, toca, f), borde=(rel3, toca3, con))
+
+
 # --- Figuras -----------------------------------------------------------------
 TINTA, SUAVE, ACENTO, ORO, LINEA = "#1c1c2e", "#565a6e", "#1b7f9e", "#8a6a00", "#d8dbe6"
 CREDITO = "Cuadro 300 del video m4 de FCDataZJU (Zhou, 2022), CC BY 4.0"
@@ -1289,6 +1415,83 @@ def figuras_leccion7(carpeta, recortes, sols, e):
     print(f"\nFiguras de la lección 7 guardadas en {carpeta}")
 
 
+def figuras_leccion8(carpeta, pesa, exacta, gr, rel, capas, f, cimas, gr3, con, sin, tira):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    estilo(plt)
+    carpeta = Path(carpeta)
+
+    # 1) La pesa con sus distancias exactas
+    fig, ax = plt.subplots(figsize=(9, 5.2))
+    ax.imshow(np.where(pesa > 0, exacta, np.nan), cmap="magma", vmin=0, vmax=exacta.max() * 1.15)
+    for y in range(pesa.shape[0]):
+        for x in range(pesa.shape[1]):
+            if pesa[y, x]:
+                v = exacta[y, x]
+                ax.text(x, y, f"{v:.2f}".rstrip("0").rstrip("."), ha="center", va="center", fontsize=9.5,
+                        color="white" if v < exacta.max() * 0.6 else TINTA)
+    ax.set_xticks(range(pesa.shape[1]))
+    ax.set_yticks(range(pesa.shape[0]))
+    ax.tick_params(labelsize=9)
+    ax.set_facecolor("#eef0f5")
+    fig.tight_layout()
+    fig.savefig(carpeta / "distancia-pesa.png")
+    plt.close(fig)
+
+    # 2) Las tres capas y su promedio, en la mancha de los dos peces
+    fig, axs = plt.subplots(1, 5, figsize=(12.5, 2.9))
+    axs[0].imshow(gr, cmap="gray", vmin=0, vmax=255)
+    axs[0].set_title(f"cuadro {CUADRO_SEP}: la mancha", fontsize=10, color=TINTA)
+    vmax = max(c.max() for c in capas)
+    for ax, c, T in zip(axs[1:4], capas, UMBRALES):
+        ax.imshow(c, cmap="magma", vmin=0, vmax=vmax)
+        ax.set_title(f"distancia, g < {T}", fontsize=10, color=TINTA)
+    axs[4].imshow(f, cmap="magma", vmin=0, vmax=vmax)
+    for x, y in cimas:
+        axs[4].plot(x, y, "+", color="#58C4DD", ms=13, mew=2.5)
+    axs[4].set_title("promedio de las tres", fontsize=10, color=TINTA)
+    for ax in axs:
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_color(LINEA)
+    fig.tight_layout()
+    fig.savefig(carpeta / "distancia-capas.png")
+    plt.close(fig)
+
+    # 3) Los cuadros 300 a 302: la pareja de la pared cruza el canal
+    fig, axs = plt.subplots(1, 3, figsize=(12, 2.6))
+    for ax, img, k in zip(axs, tira, (CUADRO, CUADRO + 1, CUADRO_SEP)):
+        ax.imshow(img)
+        ax.set_title(f"cuadro {k}", fontsize=10.5, color=TINTA)
+        ax.set_xticks([])
+        ax.set_yticks([])
+    fig.tight_layout()
+    fig.savefig(carpeta / "cuadros-300-302.png")
+    plt.close(fig)
+
+    # 4) El pez cortado por el borde de la ROI
+    fig, axs = plt.subplots(1, 3, figsize=(10.5, 3.2))
+    axs[0].imshow(gr3, cmap="gray", vmin=0, vmax=255)
+    axs[0].set_title("cuadro 300, mancha 3", fontsize=10, color=TINTA)
+    vm = max(con.max(), sin.max())
+    for ax, c, t in ((axs[1], sin, "el corte como fondo"), (axs[2], con, "el corte NO es fondo (contador)")):
+        ax.imshow(c, cmap="magma", vmin=0, vmax=vm)
+        y, x = np.unravel_index(c.argmax(), c.shape)
+        ax.plot(x, y, "+", color="#58C4DD", ms=13, mew=2.5)
+        ax.set_title(f"{t}: máx. {c.max():.1f}", fontsize=10, color=TINTA)
+    for ax in axs:
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_color(LINEA)
+    fig.tight_layout()
+    fig.savefig(carpeta / "distancia-borde.png")
+    plt.close(fig)
+    print(f"\nFiguras de la lección 8 guardadas en {carpeta}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", default=os.environ.get("FCDATAZJU", "FCDataZJU"),
@@ -1310,6 +1513,7 @@ def main():
     d5 = leccion5(d3, args.figuras)
     leccion6(args.datos, d2, d5, args.figuras)
     leccion7(args.datos, d2, d3, d5, args.figuras)
+    leccion8(args.datos, d2, args.figuras)
 
 
 if __name__ == "__main__":

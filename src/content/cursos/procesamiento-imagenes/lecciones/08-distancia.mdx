@@ -1,0 +1,259 @@
+---
+title: "La transformada de distancia"
+course: procesamiento-imagenes
+order: 8
+duration: 35
+description: "Cada píxel de la mancha recibe su distancia al fondo: los peces se vuelven montañas. Distancia euclidiana y su aproximación de OpenCV, el promedio en tres umbrales y los peces cortados por el borde."
+objectives:
+  - Calcular la transformada de distancia de una imagen binaria pequeña.
+  - Explicar por qué dos peces que se tocan dan dos montañas.
+  - Comparar la distancia euclidiana exacta con la máscara de 5 × 5 de OpenCV.
+  - Explicar por qué el contador promedia tres umbrales y cómo trata un pez cortado por la ROI.
+prerequisites:
+  - "Lección 7: forma, solidez y relleno de huecos"
+  - Distancia entre dos puntos (teorema de Pitágoras)
+slides: procesamiento-imagenes/distancia
+materials:
+  - title: escena.py
+    file: escena.py
+    description: "Calcula todos los números y figuras del curso. Necesita FCDataZJU: «python escena.py --datos ruta/a/FCDataZJU»."
+updated: 2026-12-02
+---
+
+## La pareja de la pared
+
+En el cuadro 300, la mancha 3 son dos peces pegados a la pared. Son rápidos: en tres cuadros cruzan el
+canal **juntos**. En el 301 todavía se solapan; en el 302 se abren en una **V**, tocándose solo por la
+cola de uno.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/cuadros-300-302.png"
+  alt="Tres cuadros seguidos del canal. En el 300, dos peces juntos a la izquierda, contra la pared, y otros tres sueltos a la derecha. En el 301 la pareja está más a la derecha, todavía solapada. En el 302 la pareja está abajo a la derecha, formando una V."
+  caption="Los cuadros 300, 301 y 302 de m4 dentro de la ROI: la pareja de la pared cruza el canal en tres cuadros. Cuadros de FCDataZJU (Zhou, 2022), CC BY 4.0, recortados."
+/>
+
+En el cuadro 302 la pareja es una sola mancha de 6858 píxeles, con solidez 0.562: muy sospechosa. ¿Cómo
+ve el contador que ahí hay **dos** peces? Convierte la mancha en un **relieve**.
+
+## La transformada de distancia
+
+La **transformada de distancia** da a cada píxel de la mancha su distancia al píxel de **fondo** más
+cercano:
+
+$$
+D(p) = \min_{q \,\in\, \text{fondo}} \lVert p - q \rVert \tag{1}
+$$
+
+- Los píxeles del borde valen 1; los del centro de una zona gruesa, mucho más.
+- Un pez, más ancho en el medio que en la cola y la cabeza, se convierte en una **montaña** alargada con
+  la cima en el centro del cuerpo.
+- Dos peces que se tocan por una parte estrecha son **dos montañas** unidas por un **paso** bajo: en el
+  punto de contacto, el fondo está cerca por los dos lados.
+
+Lo vemos en una «pesa» de juguete: un cuadrado de 7 × 7 y otro de 4 × 5 unidos por una barra de 2
+píxeles de alto.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/distancia-pesa.png"
+  alt="Cuadrícula de 15 por 9 con la pesa coloreada por su distancia. El cuadrado de la izquierda sube de 1 en el borde a 4 en el centro; la barra vale 1; el cuadrado de la derecha llega a 2.24."
+  caption="Distancia euclidiana exacta de cada píxel de la pesa al fondo. La cima izquierda vale 4, la derecha 2.24 y el paso entre ellas, en la barra, 1."
+/>
+
+El cuadrado grande tiene su cima en $(4, 4)$, con distancia **4**. El pequeño, en $(11, 5)$, con 2.24
+($\sqrt 5$). Entre los dos, la barra vale **1**: para ir de una cima a la otra hay que bajar hasta 1. Esa
+altura mínima del mejor camino es el **paso**, y en la lección 9 decidirá si las dos montañas son dos
+peces.
+
+## La distancia de OpenCV es aproximada
+
+Calcular la distancia euclidiana exacta de cada píxel es caro. El contador usa
+`cv2.distanceTransform(k, cv2.DIST_L2, 5)`, que la **aproxima** con una máscara de 5 × 5: recorre la imagen
+dos veces (de arriba abajo y de abajo arriba) sumando pasos de longitud fija:
+
+- $a = 1$ por un paso recto,
+- $b = 1.4$ por un paso en diagonal ($\sqrt 2 \approx 1.414$),
+- $c = 2.1969$ por un salto de caballo, como en el ajedrez ($\sqrt 5 \approx 2.236$).
+
+| Píxel de la pesa | Exacta | Máscara 5 × 5 | Máscara 3 × 3 |
+|---|---|---|---|
+| $(5, 4)$ | 3.1623 | 3.1969 | 3.2793 |
+| $(6, 4)$ | 2.2361 | 2.1969 | 2.3243 |
+| $(7, 4)$ | 1.4142 | 1.4000 | 1.3693 |
+
+La máscara de 5 × 5 se equivoca en centésimas; la de 3 × 3, que solo tiene pasos rectos y diagonales,
+bastante más. En la mancha del cuadro 302, la máscara de 5 × 5 se aleja de la exacta como mucho 0.35 y en
+promedio 0.053 píxeles <Ayuda>Comparando cv2.distanceTransform con DIST_MASK_PRECISE (exacta) y con la máscara 5 en los píxeles de la mancha, con el umbral 146.</Ayuda>:
+nada que cambie dónde están las montañas.
+
+## Tres umbrales
+
+La distancia depende de qué se toma por «pez». Con el umbral 146 entran las aletas y los bordes claros,
+que **engordan** el punto de contacto entre dos peces. Con umbrales más estrictos queda solo el
+**núcleo** oscuro de cada pez, más separado del otro, pero más irregular. El contador hace las tres y las
+**promedia** (`campo_distancia` en
+[`separacion.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/separacion.py)):
+
+$$
+f(x, y) = \frac{D_{146}(x, y) + D_{125}(x, y) + D_{105}(x, y)}{3} \tag{2}
+$$
+
+Los dos umbrales estrictos se calculan sobre la mancha con los **huecos rellenados** (lección 7) y se
+abren antes con la cruz de 3 × 3, para quitar hilos sueltos.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/distancia-capas.png"
+  alt="Cinco paneles de la pareja en V del cuadro 302: la mancha en gris y su distancia con los umbrales 146, 125 y 105, y el promedio. En los mapas de distancia, cada pez es una franja brillante en su centro; con 105 el punto de contacto casi desaparece. En el promedio, dos cruces marcan las dos cimas."
+  caption="La pareja del cuadro 302: su distancia al fondo con cada umbral y el promedio, con sus dos máximos locales. Calculado a partir de un cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+| Umbral | Píxeles de pez | Distancia máxima |
+|---|---|---|
+| 146 | 6858 | 19.38 |
+| 125 | 6259 | 18.59 |
+| 105 | 4870 | 18.38 |
+| **promedio** | | **18.78** |
+
+En el promedio aparecen **dos máximos locales**: el pez de abajo, con 18.78 en $(94, 112)$ de la caja de
+la mancha, y el de arriba, con 13.99 en $(109, 59)$. Son las dos montañas que la lección 9 tendrá que
+confirmar como dos peces.
+
+## Un pez cortado por el borde
+
+En el cuadro 300, la pareja (mancha 3) está pegada a la pared, y la ROI la **corta**: su borde
+izquierdo es el borde de la imagen, no el borde del pez. Si el corte se tratara como fondo, la distancia
+caería a 1 en la columna 0, como si el pez terminara ahí. Su montaña quedaría más baja y desplazada, y un
+pez que entra o sale de la imagen parecería tener una punta estrecha donde no la tiene.
+
+El contador lo evita: cuando la mancha toca el borde de la ROI, antes de calcular la distancia añade
+**12 píxeles** por ese lado repitiendo la última columna (`cv2.BORDER_REPLICATE`). Para la distancia, el
+pez **sigue** más allá del corte.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/distancia-borde.png"
+  alt="La pareja del cuadro 300 en gris y dos mapas de distancia. En el primero, el corte izquierdo cuenta como fondo: la zona brillante se aleja del borde y el máximo es 29.9. En el segundo, el del contador, la zona brillante llega hasta el borde izquierdo y el máximo es 33.8."
+  caption="La mancha 3 del cuadro 300, que toca el borde izquierdo de la ROI: su distancia si el corte fuera fondo y la del contador, que extiende el pez 12 píxeles más allá del corte. Calculado a partir de un cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+| Mancha 3 del cuadro 300 | Máximo | Dónde | Máximo en la columna 0 |
+|---|---|---|---|
+| el corte como fondo | 29.86 | $(29, 52)$ | 1.00 |
+| el corte no es fondo (contador) | **33.79** | $(25, 48)$ | 26.00 |
+
+Fíjate en el relieve: en el cuadro 300 los dos peces están tan juntos que forman **una sola montaña**,
+con forma de «C». En el cuadro 302, ya separados en V, son dos. La lección 9 mostrará cómo decide el
+contador entre los dos casos.
+
+## En código
+
+```python title="distancia.py"
+import cv2
+import numpy as np
+
+def campo_distancia(gris, toca, umbrales=(146, 125, 105), borde=12):
+    """gris: la mancha con los huecos rellenados (255 fuera); toca: (izq, der, arriba, abajo)."""
+    h, w = gris.shape
+    izq, der, arr, aba = toca
+    b = [borde if t else 1 for t in (arr, aba, izq, der)]
+    tipo = cv2.BORDER_REPLICATE if any(toca) else cv2.BORDER_CONSTANT
+    cruz = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    f = np.zeros((h, w), np.float32)
+    for T in umbrales:
+        k = (gris < T).astype(np.uint8)
+        if T < umbrales[0]:
+            k = cv2.morphologyEx(k, cv2.MORPH_OPEN, cruz)
+        q = cv2.copyMakeBorder(k, *b, tipo, value=0)
+        for lado, t in zip((np.s_[0], np.s_[-1], np.s_[:, 0], np.s_[:, -1]), (arr, aba, izq, der)):
+            if not t:
+                q[lado] = 0                     # donde no hay corte, empieza el fondo
+        d = cv2.distanceTransform(q, cv2.DIST_L2, 5)
+        f += d[b[0]:b[0] + h, b[2]:b[2] + w]
+    return f / len(umbrales)
+```
+
+El script del curso usa esta función y da exactamente el mismo campo que el contador en las manchas de
+los cuadros 300 y 302.
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="¿Dónde tiene su valor más alto la transformada de distancia de un pez?"
+  options={[
+    'En la cabeza',
+    'En el borde del pez',
+    'En el centro de la parte más gruesa del cuerpo',
+    'En la cola',
+  ]}
+  answer={2}
+  explanation="La distancia mide lo lejos que está el fondo. El punto más alejado de todos los bordes está en el centro de la parte más gruesa: ahí está la cima de la montaña."
+/>
+
+<Quiz
+  question="La máscara de 5 × 5 de OpenCV, ¿qué valor da a un salto de caballo, (2, 1)?"
+  options={['2', '2.1969', '2.2361', '3']}
+  answer={1}
+  explanation="La máscara usa c = 2.1969 para el salto de caballo. El valor exacto sería √5 = 2.2361: la aproximación se equivoca en unas centésimas."
+/>
+
+<Quiz
+  question="¿Por qué el contador extiende 12 píxeles la mancha por el lado en que la corta la ROI?"
+  options={[
+    'Para que la mancha tenga más área',
+    'Para que el corte no cuente como fondo: el pez sigue más allá del borde de la imagen',
+    'Para quitar los huecos del borde',
+    'Para que la distancia sea exacta',
+  ]}
+  answer={1}
+  explanation="El corte de la ROI no es el borde del pez. Si contara como fondo, la distancia caería a 1 en el corte y la montaña quedaría más baja y desplazada (29.86 en lugar de 33.79 en la mancha 3 del cuadro 300)."
+/>
+
+**Ejercicio 1.** Calcula la transformada de distancia (euclidiana) de este rectángulo de 3 × 5 píxeles de
+pez, rodeado de fondo:
+
+$$
+\begin{bmatrix}
+0&0&0&0&0&0&0\\ 0&1&1&1&1&1&0\\ 0&1&1&1&1&1&0\\ 0&1&1&1&1&1&0\\ 0&0&0&0&0&0&0
+\end{bmatrix}
+$$
+
+<details>
+<summary>Mostrar solución</summary>
+
+$$
+\begin{bmatrix}
+0&0&0&0&0&0&0\\ 0&1&1&1&1&1&0\\ 0&1&2&2&2&1&0\\ 0&1&1&1&1&1&0\\ 0&0&0&0&0&0&0
+\end{bmatrix}
+$$
+
+Los píxeles del borde tienen un vecino de fondo a distancia 1. Los tres del centro de la fila del medio
+tienen el fondo más cercano 2 filas arriba o abajo: distancia 2. La «cima» es una cresta de 3 píxeles,
+no un punto.
+</details>
+
+**Ejercicio 2.** Con los pesos de la máscara de 5 × 5 ($a = 1$, $b = 1.4$, $c = 2.1969$), ¿qué distancia da
+OpenCV para un desplazamiento de $(2, 2)$? ¿Y de $(3, 1)$ y de $(4, 2)$? Compáralas con las exactas.
+
+<details>
+<summary>Mostrar solución</summary>
+
+| Desplazamiento | Máscara 5 × 5 | Exacta |
+|---|---|---|
+| $(2, 2)$ | $2b = 2.8000$ | $\sqrt 8 = 2.8284$ |
+| $(3, 1)$ | $c + a = 3.1969$ | $\sqrt{10} = 3.1623$ |
+| $(4, 2)$ | $2c = 4.3938$ | $\sqrt{20} = 4.4721$ |
+
+El camino de la máscara: dos diagonales, un caballo y un paso recto, y dos caballos.
+
+Los errores no se acumulan mucho porque la máscara elige siempre el camino más corto con sus pasos.
+</details>
+
+**Ejercicio 3.** Un pez entra por el borde derecho de la ROI y solo se ve su cabeza, cortada por la mitad
+del cuerpo. Sin el tratamiento del borde, ¿dónde quedaría la cima de su distancia? ¿Y con él?
+
+<details>
+<summary>Mostrar solución</summary>
+
+Sin tratarlo, el corte cuenta como fondo: la cima quedaría **lejos del corte**, hacia el interior de la
+imagen, en la parte de la cabeza más alejada de todos los bordes, y sería baja. Con el tratamiento, el
+pez «continúa» 12 píxeles más allá del corte: la cima se acerca al borde derecho y es más alta, como la
+de un pez más largo. Así un pez que entra no parece más estrecho de lo que es.
+</details>
