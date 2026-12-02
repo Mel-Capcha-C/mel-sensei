@@ -1,7 +1,7 @@
 # Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
 
 - **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
-- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 11 escritas (2026-12-02).
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 12 escritas (2026-12-02).
 - **Fuentes:** el contador de peces de Mel, repositorio público
   <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
   `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
@@ -95,7 +95,7 @@ Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 | **Parte 4** | **Del cuadro al video: seguir y contar** | | | |
 | 10 | `10-movimiento.mdx` | Modelo de movimiento: salto polinomial en (x, y), residuo **AR(1)**, incertidumbre que crece con los pasos; ajuste por **mínimos cuadrados** (calibración) y votación de desplazamientos (calibración automática) | `_prediccion`, `perfil.salto`, `calibracion`, `autocalibracion` | escrita (falta revisión de Mel) |
 | 11 | `11-asociacion.mdx` | **Razón de verosimilitudes** «mismo pez» vs «salió uno y entró otro»; colas pesadas (mezcla de gaussianas); **algoritmo húngaro** con un ejemplo 3×3 a mano | `_puntaje`, `paso` | escrita (falta revisión de Mel) |
-| 12 | `12-conteo.mdx` | Pistas nuevas, perdidas y terminadas; confirmación con ≥ 2 vistas; **recuperación de oclusiones**; métricas (error total, error medio por video, compensación) y validación honesta (sobreajuste a FCDataZJU) | `motor`, `oclusiones`, README «Resultados y límites» | pendiente |
+| 12 | `12-conteo.mdx` | Pistas nuevas, perdidas y terminadas; confirmación con ≥ 2 vistas; **recuperación de oclusiones**; métricas (error total, error medio por video, compensación) y validación honesta (sobreajuste a FCDataZJU) | `motor`, `oclusiones`, README «Resultados y límites» | escrita (falta revisión de Mel) |
 | 13 | `13-practica.mdx` | Práctica: el contador didáctico completo en Python + OpenCV sobre un video de FCDataZJU; comparar con el conteo real; ajustar un parámetro y ver qué cambia | — | pendiente |
 
 Posibles `optional: true`: la deducción del etiquetado por unión-búsqueda (6), la máscara chamfer (8)
@@ -186,6 +186,15 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
   el cuadro 223 (voraz 13.40 frente a 18.96). En los 26 videos: 7468 cuadros con parejas posibles, la voraz
   difiere en 305 y enlaza 112 menos. Animación `Asociacion` (54 s; datos copiados de la salida de
   `escena.py`). `escena.py` completo tarda ~1.5 min con 4 núcleos.
-- Siguiente: lección 12 (pistas nuevas/perdidas/terminadas, confirmación con ≥ 2 vistas, recuperación de
-  oclusiones, métricas y validación honesta: `motor`, `oclusiones`, README «Resultados y límites»).
+- **Lección 12 escrita** (2026-12-02). `escena.py` cuenta los 52 videos (detecciones con área y razón,
+  `buscar_oclusion`, `contar`) con los **mismos** conteos, confirmadas y recuperadas, que el `Motor` del
+  contador en los 52. Lubinas: 15 797 de 16 000 (−1.27 %), |error| medio 1.12 %, siempre de menos (22 de
+  menos, 4 exactos). Carpines: 18 242 de 18 167 (+0.41 %), |error| medio 0.66 %, con compensación (125
+  peces de error por video, 75 en el total). La recuperación empeora el grupo de 879 carpines (0.47 → 0.88 %).
+  Ejemplo de pez oculto: m8, pista 396 (cuadros 243–244, mancha 2.73 × su área habitual).
+  **Aviso para Mel:** el README dice «error medio de 0,7 a 1,3 % según el grupo de videos»; hoy los grupos
+  van de 0.55 % (carpín 500) a 1.96 % (lubina 800). La lección da los números del script, sin citar el README.
+- `escena.py` completo tarda ~3 min con 4 núcleos (detecta los 52 videos).
+- Siguiente: lección 13 (práctica: el contador didáctico completo en Python + OpenCV sobre un video de
+  FCDataZJU; comparar con el conteo real; ajustar un parámetro y ver qué cambia).
 - Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.

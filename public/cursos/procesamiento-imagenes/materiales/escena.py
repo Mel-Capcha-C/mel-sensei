@@ -1164,7 +1164,8 @@ GUARDADO = dict(c0=499.30775610688494, c1=203.193267626779, c2=-264.256567198307
 
 
 def detectar_video(ruta):
-    """{cuadro: cajas (n, 4)} en coordenadas del seguimiento: la detección completa de las lecciones 1 a 9."""
+    """{cuadro: detecciones (n, 6)}: caja (x0, y0, x1, y1) en coordenadas del seguimiento, área y razón de la
+    separación (0 si la mancha no se partió). Es la detección completa de las lecciones 1 a 9."""
     F, _ = fondo_de_video(ruta)
     est = Estaticos()
     cajas = {}
@@ -1180,20 +1181,21 @@ def detectar_video(ruta):
             x0, y0, w, h = (int(v) for v in st[i, :4])
             if per is not None and per[y0:y0 + h, x0:x0 + w][r > 0].mean() >= QUIETOS_FRACCION:
                 continue                                          # estática
-            piezas = [(0, 0, w, h)]
+            piezas = [(0, 0, w, h, a, 0.0)]
             if solidez(r, a) <= SOLIDEZ_LIBRE:
                 _, _, cimas, _, et = separar(gr, toca)
                 if et is not None:
                     pz = []
-                    for j in range(len(cimas)):
+                    for j, (_, _, q) in enumerate(cimas):
                         ys, xs = np.nonzero(et == j + 1)
                         if len(xs):
-                            pz.append((int(xs.min()), int(ys.min()), int(np.ptp(xs)) + 1, int(np.ptp(ys)) + 1))
+                            pz.append((int(xs.min()), int(ys.min()), int(np.ptp(xs)) + 1, int(np.ptp(ys)) + 1,
+                                       len(xs), q))
                     piezas = pz or piezas
-            for x, y, ww, hh in piezas:
+            for x, y, ww, hh, ar, q in piezas:
                 x, y = x0 + x, y0 + y
-                L.append([x * FX, y * FY, (x + ww) * FX, (y + hh) * FY])
-        cajas[k] = np.array(L, float).reshape(-1, 4)
+                L.append([x * FX, y * FY, (x + ww) * FX, (y + hh) * FY, ar, q])
+        cajas[k] = np.array(L, float).reshape(-1, 6)
         est.guardar(b)
 
     recorrer(ruta, F, cada)
@@ -1759,7 +1761,7 @@ def leccion11(datos, d10, figuras):
         x, y = centro(t.b)
         print(f"  pista {pid}: en ({x:.1f}, {y:.1f}) → predicción ({x + pr[0]:.1f}, {y + pr[1]:.1f}) ± ({pr[2]:.1f}, {pr[3]:.1f})")
     for j in DETS_ASOC:
-        print(f"  detección {j}: caja {np.round(cajas[j], 1).tolist()}")
+        print(f"  detección {j}: caja {np.round(cajas[j][:4], 1).tolist()}")
     for pid, j in ((149, 2), (149, 3), (152, 4)):
         t = pistas[pid]
         pasos = 1 + t.perdida
@@ -1856,6 +1858,150 @@ def leccion11(datos, d10, figuras):
         cap = cv2.VideoCapture(str(Path(datos) / VIDEO))
         cuadros = [recorte(leer_cuadro(cap, CUADRO_ASOC + i)) for i in (-1, 0)]
         figuras_leccion11(figuras, cuadros, guardado, pistas, cajas, sub, pasos, vz, op, ids_p)
+
+
+# --- Lección 12: contar ----------------------------------------------------------------
+CARPINES = "CarassiusAuratus"
+# pez_carassius: el mismo perfil que la lubina salvo el movimiento y la talla, calibrados con carpines
+PERFIL_CARPIN = dict(PERFIL, c0=468.1246416984113, c1=230.61734527496534, c2=-275.90837076871543,
+                     c3=-42.36285285957065, c4=-266.47034406912314, sx=62.204480772336304, sx2=34.329342943351556,
+                     rho=0.8876084485665046, my=3.1578947368420813, sy=24.97010526315793, sy2=13.314251754987698,
+                     rhoy=0.6437354421639877, slw=0.26600094596567686, slh=0.30338991921512415,
+                     pob_w=4.57755178686882, pob_sw=0.40584310574662236, pob_h=4.230619621427117,
+                     pob_sh=0.4260812655927669)
+RAZON_CLARA, EXCESO, MARGEN_OCLUSION, RETRO_SALTO = 0.4, 1.25, 10.0, 450.0     # pez_lubina y pez_carassius
+VIDEO_OCLUSION, PISTA_OCLUSION = "m8", 396      # m8 (500 lubinas): dos peces cruzados en el cuadro 243
+
+
+def cortada(d):
+    return d[0] < BORDE or d[2] > W_T - BORDE
+
+
+def buscar_oclusion(i, obs, dets, ids, v):
+    """Si la pista i (una sola vista) estuvo oculta en una detección vecina demasiado grande, devuelve
+    (cuadro, detección, pista que la ocupa, área / mediana de sus otras vistas); si no, None."""
+    k, j = obs[i][0]
+    d = dets[k][j]
+    if d[5] > RAZON_CLARA:
+        return None                                    # 1) la vista debe ser clara
+    x, y = centro(d)
+    for sg in (1, -1):                                 # 2) adelante y atrás un cuadro
+        dx = salto(v, x, y) if sg > 0 else salto(v, max(x - RETRO_SALTO, 0), y)
+        xp, yp = x + sg * dx, y + sg * v["my"]
+        if not -20 < xp < W_T + 20 or k + sg not in dets or not len(dets[k + sg]):
+            continue
+        q = dets[k + sg]
+        en = ((q[:, 0] - v["sx"] < xp) & (xp < q[:, 2] + v["sx"]) &
+              (q[:, 1] - MARGEN_OCLUSION < yp) & (yp < q[:, 3] + MARGEN_OCLUSION))
+        for t in np.flatnonzero(en):
+            if cortada(q[t]):
+                continue
+            otra = ids[k + sg][t]
+            A = [dets[a][b][4] for a, b in obs[otra] if a != k + sg and not cortada(dets[a][b])]
+            if A and q[t][4] >= EXCESO * np.median(A):       # 3) la detección es anormalmente grande
+                return (k + sg, int(t), otra, float(q[t][4] / np.median(A)))
+    return None
+
+
+def contar(dets, v=PERFIL):
+    """Seguimiento de todo el video y conteo final: pistas de 2 vistas o más + pistas recuperadas."""
+    r = Rastreador(v)
+    ids, obs = {}, {}
+    for k in sorted(dets):
+        ids[k], _, _ = r.paso(k, dets[k][:, :4])
+        for j, i in enumerate(ids[k]):
+            obs.setdefault(i, []).append((k, j))
+    rec = {}
+    for i, o in obs.items():
+        if len(o) == 1:
+            m = buscar_oclusion(i, obs, dets, ids, v)
+            if m:
+                rec[i] = m
+    return dict(confirmadas=r.confirmadas, recuperadas=rec, obs=obs, ids=ids, total=r.confirmadas + len(rec))
+
+
+def leccion12(datos, d10, figuras):
+    from concurrent.futures import ProcessPoolExecutor
+    lub = d10["dets"]
+    rutas = sorted((Path(datos) / CARPINES).glob("*/*/*.mp4"), key=lambda r: int(r.stem[1:]))
+    with ProcessPoolExecutor() as ex:
+        carp = dict(zip((r.stem for r in rutas), ex.map(detectar_video, rutas)))
+    reales = {r.stem: int(r.parent.parent.name) for r in rutas}
+    reales.update({r.stem: int(r.parent.parent.name)
+                   for r in (Path(datos) / LUBINAS).glob("*/videos/*.mp4")})
+
+    titulo("Lección 12: las pistas de m4")
+    c4 = contar(lub["m4"])
+    vistas = np.bincount([len(o) for o in c4["obs"].values()])
+    print(f"m4: {len(c4['obs'])} pistas; vistas por pista (0, 1, 2, …): {vistas.tolist()}")
+    print(f"  confirmadas (2 vistas o más): {c4['confirmadas']}; recuperadas: {len(c4['recuperadas'])}; "
+          f"conteo {c4['total']} de 200")
+    print(f"  vistas por pez confirmado: {np.mean([len(o) for o in c4['obs'].values() if len(o) > 1]):.2f}")
+    for i, o in c4["obs"].items():
+        if len(o) == 1:
+            k, j = o[0]
+            d = lub["m4"][k][j]
+            print(f"  pista {i} de una vista: cuadro {k}, centro ({centro(d)[0]:.1f}, {centro(d)[1]:.1f}), "
+                  f"área {d[4]:.0f}, razón {d[5]:.3f}, cortada {bool(cortada(d))}")
+
+    titulo("Lección 12: conteo de los 52 videos")
+    res = {}
+    for nombre, c in list(lub.items()) + list(carp.items()):
+        cc = contar(c, PERFIL if nombre[0] == "m" else PERFIL_CARPIN)
+        res[nombre] = cc
+        print(f"  {nombre:4} real {reales[nombre]:5}  confirmadas {cc['confirmadas']:5}  recuperadas "
+              f"{len(cc['recuperadas']):3}  conteo {cc['total']:5}  error {cc['total'] - reales[nombre]:+4d} "
+              f"({100 * (cc['total'] - reales[nombre]) / reales[nombre]:+.2f} %)")
+    print("  grupo          videos  real   conteo  error total  error medio  |error| medio  sin recuperar")
+    grupos = {}
+    for n in res:
+        grupos.setdefault((n[0], reales[n]), []).append(n)
+    for (esp, real), ns in sorted(grupos.items()):
+        e = [100 * (res[n]["total"] - real) / real for n in ns]
+        e0 = [100 * (res[n]["confirmadas"] - real) / real for n in ns]
+        tot = sum(res[n]["total"] for n in ns)
+        print(f"  {'lubina' if esp == 'm' else 'carpín'} {real:5}   {len(ns):5}  {real * len(ns):6}  {tot:6}  "
+              f"{100 * (tot - real * len(ns)) / (real * len(ns)):+8.2f} %  {np.mean(e):+8.2f} %  {np.mean(np.abs(e)):8.2f} %"
+              f"  {np.mean(np.abs(e0)):8.2f} %")
+    for esp in "mc":
+        ns = [n for n in res if n[0] == esp]
+        e = [100 * (res[n]["total"] - reales[n]) / reales[n] for n in ns]
+        tot, real = sum(res[n]["total"] for n in ns), sum(reales[n] for n in ns)
+        rec = sum(len(res[n]["recuperadas"]) for n in ns)
+        print(f"  {'lubina' if esp == 'm' else 'carpín'}: {tot} de {real} ({100 * (tot - real) / real:+.2f} %); "
+              f"|error| medio por video {np.mean(np.abs(e)):.2f} %; de más en {sum(x > 0 for x in e)}, de menos en "
+              f"{sum(x < 0 for x in e)}, exactos {sum(x == 0 for x in e)}; recuperadas {rec}")
+        ae = [abs(res[n]["total"] - reales[n]) for n in ns]
+        print(f"     suma de |errores| {sum(ae)} peces frente a un error total de {abs(tot - real)}")
+        sin = sum(res[n]["confirmadas"] for n in ns)
+        e0 = [100 * (res[n]["confirmadas"] - reales[n]) / reales[n] for n in ns]
+        print(f"     sin recuperar: {sin} ({100 * (sin - real) / real:+.2f} %), |error| medio por video {np.mean(np.abs(e0)):.2f} %")
+
+    titulo(f"Lección 12: un pez recuperado ({VIDEO_OCLUSION}, pista {PISTA_OCLUSION})")
+    c8 = res[VIDEO_OCLUSION]
+    dets8 = lub[VIDEO_OCLUSION]
+    k, j = c8["obs"][PISTA_OCLUSION][0]
+    d = dets8[k][j]
+    x, y = centro(d)
+    kk, t, otra, ra = c8["recuperadas"][PISTA_OCLUSION]
+    sg = kk - k
+    dx = salto(PERFIL, x, y) if sg > 0 else salto(PERFIL, max(x - RETRO_SALTO, 0), y)
+    xp, yp = x + sg * dx, y + sg * PERFIL["my"]
+    q = dets8[kk][t]
+    A = [dets8[a][b][4] for a, b in c8["obs"][otra] if a != kk and not cortada(dets8[a][b])]
+    print(f"  vista única: cuadro {k}, centro ({x:.1f}, {y:.1f}), área {d[4]:.0f}, razón {d[5]:.3f} ≤ {RAZON_CLARA}")
+    print(f"  hacia {'adelante' if sg > 0 else 'atrás'}: salto({max(x - RETRO_SALTO, 0) if sg < 0 else x:.1f}, {y:.1f}) = "
+          f"{dx:.1f} → posición prevista en el cuadro {kk}: ({xp:.1f}, {yp:.1f})")
+    print(f"  detección {t} del cuadro {kk}: caja {np.round(q[:4], 1).tolist()}, área {q[4]:.0f}; la ocupa la pista {otra}")
+    print(f"  áreas de las otras vistas de la pista {otra}: {[int(a) for a in A]}; mediana {np.median(A):.0f}; "
+          f"{q[4]:.0f} / {np.median(A):.0f} = {ra:.2f} ≥ {EXCESO}")
+    print(f"  ventana: x de {q[0] - PERFIL['sx']:.1f} a {q[2] + PERFIL['sx']:.1f}, y de {q[1] - MARGEN_OCLUSION:.1f} a "
+          f"{q[3] + MARGEN_OCLUSION:.1f}")
+    if figuras:
+        cap = cv2.VideoCapture(str(next((Path(datos) / LUBINAS).glob(f"*/videos/{VIDEO_OCLUSION}.mp4"))))
+        cuadros = {kk: recorte(leer_cuadro(cap, kk)), k: recorte(leer_cuadro(cap, k))}
+        figuras_leccion12(figuras, res, reales, cuadros, dict(k=k, d=d, kk=kk, q=q, xp=xp, yp=yp, otra=otra, ra=ra))
+    return dict(res=res, reales=reales, lub=lub, carp=carp)
 
 
 # --- Figuras -----------------------------------------------------------------
@@ -2633,6 +2779,68 @@ def figuras_leccion11(carpeta, cuadros, guardado, pistas, cajas, sub, pasos, vz,
     print(f"\nFiguras de la lección 11 guardadas en {carpeta}")
 
 
+def figuras_leccion12(carpeta, res, reales, cuadros, ej):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+    estilo(plt)
+    carpeta = Path(carpeta)
+    ROJO = "#b83a25"
+    a_img = lambda x, y: (x / FX, y / FY)
+
+    # 1) El pez recuperado: oculto en una mancha doble y suelto en el cuadro siguiente
+    fig, axs = plt.subplots(2, 1, figsize=(8, 5.6))
+    for ax, k, caja, col, texto in ((axs[0], ej["kk"], ej["q"], ROJO, f"una mancha de {ej['q'][4]:.0f} px: "
+                                     f"{ej['ra']:.2f} veces el área habitual de su pista"),
+                                    (axs[1], ej["k"], ej["d"], ACENTO, f"suelto: {ej['d'][4]:.0f} px, una sola vista")):
+        ax.imshow(cv2.cvtColor(cuadros[k], cv2.COLOR_BGR2GRAY), cmap="gray", vmin=0, vmax=255)
+        x0, y0 = a_img(caja[0], caja[1])
+        x1, y1 = a_img(caja[2], caja[3])
+        ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, ec=col, lw=2.2))
+        ax.set_title(f"cuadro {k}: {texto}", fontsize=10, color=TINTA)
+        ax.set_xlim(60, 1060)
+        ax.set_ylim(300, 0)
+        ax.set_xticks([])
+        ax.set_yticks([])
+    axs[0].plot(*a_img(ej["xp"], ej["yp"]), "+", ms=16, mew=2.4, color=ACENTO)
+    axs[0].text(*a_img(ej["xp"] + 30, ej["yp"] + 40), "posición\nretropredicha", color=ACENTO, fontsize=9.5,
+                bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.85))
+    fig.tight_layout()
+    fig.savefig(carpeta / "oclusion-m8.png", bbox_inches="tight")
+    plt.close(fig)
+
+    # 2) Error de cada video
+    nombres = sorted(res, key=lambda n: (n[0] != "m", reales[n], int(n[1:])))
+    e = np.array([100 * (res[n]["total"] - reales[n]) / reales[n] for n in nombres])
+    col = [ACENTO if n[0] == "m" else ORO for n in nombres]
+    fig, ax = plt.subplots(figsize=(11.5, 3.8))
+    ax.bar(range(len(e)), e, color=col, width=0.75)
+    ax.axhline(0, color=SUAVE, lw=0.8)
+    grupos = []
+    for i, n in enumerate(nombres):
+        g = ("lubinas" if n[0] == "m" else "carpines", reales[n])
+        if not grupos or grupos[-1][0] != g:
+            grupos.append([g, i, i])
+        grupos[-1][2] = i
+    for (esp, real), i0, i1 in grupos:
+        ax.text((i0 + i1) / 2, 2.15, f"{real}", ha="center", fontsize=9, color=SUAVE)
+        if i0:
+            ax.axvline(i0 - 0.5, color=LINEA, lw=0.8)
+    ax.set_ylim(-4, 2.5)
+    ax.set_xticks([])
+    ax.set_xlim(-0.8, len(e) - 0.2)
+    ax.set_ylabel("error del conteo (%)")
+    ax.bar([0], [0], color=ACENTO, label="lubinas (26 videos)")
+    ax.bar([0], [0], color=ORO, label="carpines (26 videos)")
+    ax.legend(frameon=False, fontsize=9.5, loc="lower right")
+    ax.set_xlabel("videos, agrupados por el número real de peces (arriba)")
+    fig.tight_layout()
+    fig.savefig(carpeta / "error-videos.png")
+    plt.close(fig)
+    print(f"\nFiguras de la lección 12 guardadas en {carpeta}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", default=os.environ.get("FCDATAZJU", "FCDataZJU"),
@@ -2658,6 +2866,7 @@ def main():
     leccion9(args.datos, d2, args.figuras, args.web)
     d10 = leccion10(args.datos, args.figuras)
     leccion11(args.datos, d10, args.figuras)
+    leccion12(args.datos, d10, args.figuras)
 
 
 if __name__ == "__main__":

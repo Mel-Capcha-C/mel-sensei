@@ -1,0 +1,280 @@
+---
+title: "Contar: pistas, peces ocultos y error"
+course: procesamiento-imagenes
+order: 12
+duration: 45
+description: "El conteo es el número de pistas que se vieron al menos dos veces, más los peces que estuvieron ocultos en un grupo. En los 52 videos de FCDataZJU, el contador se equivoca en un 0.7 a 1.1 % por video, y hay que saber leer ese número."
+objectives:
+  - Explicar por qué el contador cuenta pistas con dos vistas o más y no detecciones.
+  - Aplicar las tres condiciones de la recuperación de peces ocultos.
+  - Calcular y distinguir el error total, el error medio y el error absoluto medio, y reconocer la compensación.
+  - Explicar qué hace falta para una validación honesta y por qué la de FCDataZJU no lo es.
+prerequisites:
+  - "Lección 11: asociación"
+slides: procesamiento-imagenes/conteo
+materials:
+  - title: escena.py
+    file: escena.py
+    description: "Calcula todos los números y figuras del curso. Necesita FCDataZJU: «python escena.py --datos ruta/a/FCDataZJU». La lección 12 cuenta los 52 videos (unos 5 minutos con 4 núcleos)."
+updated: 2026-12-02
+---
+
+## Contar pistas, no detecciones
+
+Al terminar m4, el rastreador de la lección 11 ha abierto **205 pistas**. ¿Son 205 peces? No: según cuántas
+veces se vio cada una <Ayuda>Vistas de cada pista de m4 con el rastreador de escena.py, que da las mismas pistas que el contador.</Ayuda>:
+
+| Vistas | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| Pistas | 7 | 48 | 142 | 8 |
+
+La mayoría de los peces se ven **tres veces**, como esperábamos de la lección 10. Una pista de **una sola
+vista** es sospechosa: puede ser un trozo de pez que la separación cortó de más, un pez cortado en el borde
+o una mancha suelta. El contador solo cuenta las pistas **confirmadas**, las que se vieron en dos cuadros o
+más: en m4, **198**. Los peces reales son 200.
+
+Las 7 pistas de una vista de m4 son de tres tipos:
+
+- **Dos manchas pequeñas junto a la entrada** (416 y 446 píxeles, en $x < 25$): un pez que asoma por el
+  borde izquierdo o restos sueltos.
+- **Dos piezas de una separación dudosa** (razones 0.744 y 0.817, cerca del límite de 0.88 de la
+  lección 9).
+- **Tres manchas enteras** de 2191 a 3911 píxeles, del tamaño de un pez, que no se enlazaron con ninguna
+  otra detección.
+
+No sabemos cuáles eran peces: las etiquetas de FCDataZJU no dicen qué pez es cuál de un cuadro al
+siguiente. Sí sabemos que faltan dos.
+
+<Callout type="nota" title="En vivo: pendientes">
+Durante el conteo en vivo, una pista de una vista no se descarta enseguida: queda **pendiente** unos
+cuadros, por si se confirma o se recupera. El contador lleva la cuenta de confirmadas, recuperadas y
+pendientes por separado. Al terminar el video se decide todo con la información completa.
+</Callout>
+
+## Peces ocultos
+
+Hay un caso en que una pista de una vista **sí** es un pez: cuando dos peces se cruzan, en un cuadro forman
+una sola mancha que la separación no puede partir (lección 9), y en el siguiente se separan. Uno de los
+dos queda con una sola vista suelta: su pista no se confirma y el pez no se cuenta.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/oclusion-m8.png"
+  alt="Dos cuadros de m8. Arriba, el cuadro 243: dos peces cruzados forman una sola mancha, en una caja roja, con una cruz azul de la posición retropredicha dentro. Abajo, el cuadro 244: uno de los peces, más adelante, en una caja azul."
+  caption="Un pez oculto de m8: en el cuadro 243 va dentro de una mancha doble; en el 244 se ve suelto una sola vez. Calculado a partir de cuadros de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+El contador recupera una pista de una vista si cumple **tres condiciones**
+([`oclusiones.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/oclusiones.py)):
+
+1. **Su vista es clara:** la razón de su separación es como mucho 0.4 (0 si la mancha no se partió). Una
+   pieza de una separación dudosa no se recupera.
+2. **Cae en otra detección:** su posición un cuadro **después** (con el salto) o un cuadro **antes** (con un
+   salto hacia atrás) está dentro de la caja de otra detección, con una holgura de $\sigma_x$ en $x$ y de
+   10 píxeles en $y$.
+3. **Esa detección es demasiado grande:** su área es al menos **1.25 veces** la mediana de las otras vistas
+   completas de la pista que la ocupa. Si el pez de esa pista suele medir 2800 píxeles y aquí la mancha
+   mide 7700, ahí dentro hay más de un pez.
+
+**El ejemplo de m8.** La pista 396 solo se ve en el cuadro 244, en $(945.2, 54.7)$, con 4134 píxeles:
+
+1. Su razón es 0.213 ≤ 0.4: viene de una separación clara.
+2. Hacia atrás, el contador estima el salto en $x - 450$, por donde venía el pez:
+   $\text{salto}(495.2, 54.7) = 464.6$ <Ayuda>El salto de la lección 10 con los valores guardados del perfil; 450 es retro_salto, un salto aproximado para mirar dónde estaba el pez antes.</Ayuda>.
+   En el cuadro 243 debía estar en $(480.7, 40.0)$, dentro de la detección 0 (caja de $x = 404.9$ a
+   $583.1$, que con la holgura llega de 350.6 a 637.3).
+3. Esa detección mide **7683** píxeles y la ocupa la pista 385, cuyas otras vistas miden 2895 y 2736
+   (mediana 2816): $7683 / 2816 = 2.73 \ge 1.25$.
+
+Se cumplen las tres: la pista 396 se **recupera** y cuenta como un pez.
+
+El conteo final es
+
+$$
+\text{conteo} = \text{confirmadas} + \text{recuperadas}
+$$
+
+En m4 no se recupera ninguna (198 + 0). En m8, 491 + 4 = 495 de 500.
+
+## ¿Qué tan bien cuenta?
+
+El contador da exactamente estos conteos en los **52 videos** de FCDataZJU: 26 de lubinas (con el perfil
+de lubina) y 26 de carpines (con el de carpín, que solo cambia el movimiento y la talla)
+<Ayuda>escena.py y el Motor del contador dan los mismos conteos, confirmadas y recuperadas, en los 52 videos.</Ayuda>.
+El número real de peces de cada video sale del nombre de su carpeta (200, 500, 800 o 1000 lubinas; 500,
+805 u 879 carpines).
+
+<Figure
+  src="procesamiento-imagenes/imagenes/error-videos.png"
+  alt="Gráfico de barras del error del conteo de cada uno de los 52 videos, en porcentaje. Las 26 barras azules de las lubinas están todas por debajo de cero o en cero, la mayoría entre −0.6 y −1.5 %, con dos de −3.38 % en el grupo de 800. Las 26 barras doradas de los carpines están a ambos lados de cero, entre −1.8 y +1.61 %, más bien por encima en los grupos de 805 y 879."
+  caption="Error del conteo en cada video de FCDataZJU: las lubinas siempre se cuentan de menos; los carpines, a veces de más y a veces de menos. Calculado a partir de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+### Tres formas de medir el error
+
+Con el conteo $C_v$ y el número real $N_v$ de cada video $v$:
+
+- **Error de un video:** $e_v = (C_v - N_v) / N_v$, con signo: negativo si faltan peces.
+- **Error medio:** la media de los $e_v$. Los errores de signo contrario **se cancelan**.
+- **Error absoluto medio:** la media de los $|e_v|$. No se cancelan: mide cuánto se equivoca un video
+  típico.
+
+| Grupo (videos) | Conteo / real | Error medio | Absoluto medio |
+|---|---|---|---|
+| lubina 200 (6) | 1191 / 1200 | −0.75 % | 0.75 % |
+| lubina 500 (8) | 3971 / 4000 | −0.73 % | 0.73 % |
+| lubina 800 (6) | 4706 / 4800 | −1.96 % | 1.96 % |
+| lubina 1000 (6) | 5929 / 6000 | −1.18 % | 1.18 % |
+| carpín 500 (11) | 5490 / 5500 | −0.18 % | 0.55 % |
+| carpín 805 (7) | 5658 / 5635 | +0.41 % | 0.59 % |
+| carpín 879 (8) | 7094 / 7032 | +0.88 % | 0.88 % |
+
+<Ayuda>Salida de escena.py, «conteo de los 52 videos». Error medio: media de (conteo − real)/real de los videos del grupo.</Ayuda>
+
+**Las lubinas** se cuentan siempre de menos: 22 videos de menos, 4 exactos, ninguno de más. En total,
+15 797 de 16 000 (−1.27 %), con un error absoluto medio de **1.12 %** por video. Como todos los errores
+tienen el mismo signo, no se compensan: el error medio y el absoluto medio coinciden. Lo más probable es que
+falten peces que van juntos durante todo su paso y nunca se separan, como los dos de m4 (lección 9); el grupo de 800, el peor, tiene dos videos con −3.38 %.
+
+**Los carpines** se cuentan unas veces de más (16 videos) y otras de menos (6). En total, 18 242 de
+18 167 (+0.41 %), pero el error absoluto medio es **0.66 %**: la suma de los errores de cada video es de
+125 peces, y en el total solo quedan 75 <Ayuda>Suma de |conteo − real| de los 26 videos de carpines: 125 peces; |18 242 − 18 167| = 75.</Ayuda>.
+Es la **compensación**: los peces de más de unos videos tapan los de menos de otros.
+
+<Callout type="cuidado" title="Un buen total puede esconder errores">
+Un total que cuadra no prueba que el contador funcione. Si un día cuenta 10 de más y otro 10 de menos, el
+total de los dos días es perfecto y cada día está mal. Por eso hay que dar el error **de cada video** (o
+su media absoluta), no solo el del total.
+</Callout>
+
+### ¿Ayuda la recuperación?
+
+Sin la recuperación de peces ocultos (solo las pistas confirmadas):
+
+| | Conteo | Error total | Error absoluto medio |
+|---|---|---|---|
+| lubinas, sin recuperar | 15 692 | −1.93 % | 1.65 % |
+| lubinas, con recuperación | 15 797 | −1.27 % | 1.12 % |
+| carpines, sin recuperar | 18 088 | −0.43 % | 0.78 % |
+| carpines, con recuperación | 18 242 | +0.41 % | 0.66 % |
+
+En las lubinas, la recuperación añade 105 peces y siempre acerca el conteo. En los carpines añade 154 y
+mejora la media, pero no en todos los grupos: en el de 879, sin recuperar el error absoluto medio era
+0.47 % y con ella es **0.88 %**. Ahí el contador ya contaba de más, y los peces recuperados lo empeoran.
+Una regla que ayuda en promedio puede perjudicar en un caso concreto.
+
+## Una validación honesta
+
+Todos estos números tienen una trampa: **los 52 videos se usaron para desarrollar el contador**. Los
+umbrales se ajustaron con cajas anotadas de 16 videos; la razón de la persistencia, la recuperación y
+el movimiento, mirando estos mismos videos. Medir el error en los datos con que se ajustó el algoritmo da
+un número **optimista**: es el **sobreajuste**. Un estudiante que se aprende las respuestas del examen
+de práctica no sabe cómo le irá en el examen real.
+
+Hay más límites:
+
+- El número real de cada video se **supone** por el nombre de su carpeta; nadie lo contó a mano.
+- FCDataZJU es una sola cámara, un solo canal y una sola luz. En otro canal, los perfiles hay que
+  calibrarlos de nuevo (lección 10), y el error puede ser otro.
+- Las lubinas y los carpines no se comportan igual: un mismo error medio no vale para las truchas.
+
+Una validación honesta en un canal nuevo:
+
+1. Grabar los videos y **separar** desde el principio unos cuantos **solo para la prueba final**.
+2. Calibrar y ajustar con los demás.
+3. Contar a mano los videos de prueba (o pasar un número conocido de peces).
+4. Medir el error **una vez** en los de prueba y dar el de cada video, el error medio y el absoluto medio.
+
+Así lo recomienda la guía de calibración del
+[README del contador](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/README.md).
+
+## En código
+
+```python title="conteo.py"
+import numpy as np
+
+def contar(obs, recuperada):
+    """obs: {pista: [(cuadro, detección), …]}; recuperada(pista) -> bool para las de una vista."""
+    confirmadas = sum(len(o) >= 2 for o in obs.values())
+    recuperadas = sum(len(o) == 1 and recuperada(i) for i, o in obs.items())
+    return confirmadas + recuperadas
+
+def errores(conteos, reales):
+    e = (np.array(conteos) - np.array(reales)) / np.array(reales)
+    return dict(medio=e.mean(), absoluto_medio=np.abs(e).mean(),
+                total=(sum(conteos) - sum(reales)) / sum(reales))
+```
+
+`escena.py` incluye la regla completa de la recuperación (`buscar_oclusion`) y cuenta los 52 videos con
+los mismos resultados que el contador.
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="¿Por qué el contador no cuenta las pistas que se vieron una sola vez?"
+  options={[
+    'Porque un pez siempre se ve exactamente tres veces',
+    'Porque una sola vista suele ser un trozo de pez, un pez cortado en el borde o una mancha suelta',
+    'Porque el algoritmo húngaro no puede asignarlas',
+    'Para contar más rápido',
+  ]}
+  answer={1}
+  explanation="La mayoría de los peces se ven dos o tres veces. Una pista de una vista es sospechosa, y solo se cuenta si la regla de los peces ocultos demuestra que su pez estaba dentro de otra mancha."
+/>
+
+<Quiz
+  question="La pista de una vista está dentro de una mancha de 3000 píxeles en el cuadro siguiente. El pez que ocupa esa mancha suele medir 2700 píxeles. ¿Se recupera?"
+  options={[
+    'Sí: cae dentro de otra detección',
+    'No: 3000 / 2700 = 1.11, menos que 1.25; la mancha no es anormalmente grande',
+    'Sí, si su razón es menor que 0.88',
+    'No: las pistas de una vista nunca se cuentan',
+  ]}
+  answer={1}
+  explanation="La tercera condición pide que la mancha mida al menos 1.25 veces lo habitual de su pez. Con 1.11, lo más probable es que ahí haya un solo pez."
+/>
+
+<Quiz
+  question="Los carpines tienen un error total de +0.41 % y un error absoluto medio de 0.66 %. ¿Qué significa que el absoluto sea mayor?"
+  options={[
+    'Que hay un error en el cálculo',
+    'Que los errores de unos videos se compensan con los de otros: el total parece mejor de lo que es cada video',
+    'Que el contador cuenta siempre de más',
+    'Que los carpines son más difíciles que las lubinas',
+  ]}
+  answer={1}
+  explanation="Con errores de los dos signos, el total los cancela. El error absoluto medio no: es el que dice cuánto se equivoca un video típico."
+/>
+
+### Ejercicios
+
+**Ejercicio 1.** Calcula el error de cada uno de estos seis videos, el error medio, el absoluto medio y el
+error del total: 6 videos de 200 lubinas contados como 200, 197, 198, 198, 200 y 198.
+
+<details>
+<summary>Mostrar solución</summary>
+
+Son los videos m1 a m6. Errores: 0, −1.5, −1, −1, 0 y −1 %. Error medio: $-4.5/6 = -0.75$ %. Absoluto
+medio: también 0.75 %, porque ninguno es positivo. Total: $1191 / 1200$, un error de $-9/1200 = -0.75$ %.
+Sin errores de signo contrario, las tres medidas coinciden.
+</details>
+
+**Ejercicio 2.** Una pista se ve una sola vez, con una razón de separación de 0.55. Su posición predicha
+cae dentro de una mancha de 9000 píxeles cuyo pez suele medir 3000. ¿Se recupera?
+
+<details>
+<summary>Mostrar solución</summary>
+
+**No.** La mancha sí es anormalmente grande ($9000/3000 = 3 \ge 1.25$) y la posición cae dentro, pero la
+primera condición falla: una razón de 0.55 es mayor que 0.4. La vista viene de una separación poco clara,
+y podría ser un trozo de otro pez.
+</details>
+
+**Ejercicio 3.** Un contador cuenta 1010 peces un lunes (había 1000) y 990 el martes (había 1000). ¿Cuál
+es el error del total y cuál el error absoluto medio? ¿Cuál describe mejor al contador?
+
+<details>
+<summary>Mostrar solución</summary>
+
+Total: $2000/2000$, error 0 %. Errores de cada día: +1 % y −1 %; error absoluto medio: **1 %**. El
+segundo describe mejor al contador: cada día se equivoca en un 1 %, aunque el total de los dos días cuadre.
+</details>
