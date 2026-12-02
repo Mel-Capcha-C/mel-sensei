@@ -615,7 +615,7 @@ class Estaticos:
 
 
 def recorrer(ruta, F, cada):
-    """Aplica campo plano, suavizado, umbral y apertura a cada cuadro y llama a cada(k, b, abierta)."""
+    """Aplica campo plano, suavizado, umbral y apertura a cada cuadro y llama a cada(k, b, abierta, bgr, g)."""
     cap = cv2.VideoCapture(str(ruta))
     cruz = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (APERTURA, APERTURA))
     k = 0
@@ -625,7 +625,7 @@ def recorrer(ruta, F, cada):
             break
         g = preprocesar(recorte(cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)), F)
         b = (g < UMBRAL).astype(np.uint8)
-        cada(k, b, cv2.morphologyEx(b, cv2.MORPH_OPEN, cruz), f)
+        cada(k, b, cv2.morphologyEx(b, cv2.MORPH_OPEN, cruz), f, g)
         k += 1
 
 
@@ -662,7 +662,7 @@ def leccion6(datos, d2, d5, figuras):
     titulo("Lección 6: área mínima en todo el video m4")
     areas = []
     recorrer(Path(datos) / VIDEO, d2["F"],
-             lambda k, b, ab, f: areas.extend(cv2.connectedComponentsWithStats(ab, connectivity=4)[2][1:, 4].tolist()))
+             lambda k, b, ab, f, g: areas.extend(cv2.connectedComponentsWithStats(ab, connectivity=4)[2][1:, 4].tolist()))
     areas = np.array(areas)
     chicas = areas[areas < AREA_MIN]
     print(f"manchas tras la apertura en los 499 cuadros: {len(areas)}; menores que {AREA_MIN} px: {len(chicas)} "
@@ -682,7 +682,7 @@ def leccion6(datos, d2, d5, figuras):
     VY, VX = slice(100, 280), slice(1040, 1214)          # ventana alrededor de la mancha
     ventanas = []
 
-    def cada(k, b, ab, f):
+    def cada(k, b, ab, f, g):
         per = est.persistentes(b.shape)
         n, lab, st, cen = cv2.connectedComponentsWithStats(ab, connectivity=4)
         quietas = []
@@ -733,6 +733,122 @@ def leccion6(datos, d2, d5, figuras):
 
     if figuras:
         figuras_leccion6(figuras, m, areas, gd, reg, ks)
+
+
+# --- Lección 7: forma, solidez y relleno de huecos ----------------------------
+SOLIDEZ_LIBRE = 0.94              # más sólida que esto: un solo pez, no se separa (pez_lubina)
+HUECO_MAX = 60                    # área máxima de un hueco que se rellena
+UMBRALES = (UMBRAL, 125, 105)     # umbral, umbral2 y umbral3 (pez_lubina)
+GRIS_CUERPO = 90                  # gris con el que se pintan los huecos
+EJEMPLO_HUECOS = (285, 1)         # (cuadro de m4, mancha) para el relleno de huecos
+
+
+def mancha(g, lab, st, i):
+    """Silueta y grises de la mancha i en su caja (fuera de la mancha, 255), como Mancha del contador."""
+    x, y, w, h, a = (int(v) for v in st[i])
+    r = (lab[y:y + h, x:x + w] == i).astype(np.uint8)
+    return r, np.where(r > 0, g[y:y + h, x:x + w], 255).astype(np.uint8), a
+
+
+def contorno_y_envolvente(r):
+    c = max(cv2.findContours(r, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea)
+    return c, cv2.convexHull(c)
+
+
+def solidez(r, area):
+    c, e = contorno_y_envolvente(r)
+    return area / max(1.0, cv2.contourArea(e))
+
+
+def rellenar_huecos(gris):
+    """Pinta de GRIS_CUERPO los brillos pequeños y cerrados de la mancha, umbral por umbral."""
+    o = gris.copy()
+    h, w = gris.shape
+    for T in UMBRALES:
+        n, lab, st, _ = cv2.connectedComponentsWithStats((o >= T).astype(np.uint8), connectivity=4)
+        for i in range(1, n):
+            x, y, a, b, c = (int(v) for v in st[i])
+            if c <= HUECO_MAX and x > 0 and y > 0 and x + a < w and y + b < h:   # pequeño y sin tocar la caja
+                o[lab == i] = GRIS_CUERPO
+    return o
+
+
+def leccion7(datos, d2, d3, d5, figuras):
+    titulo("Lección 7: contorno, envolvente y solidez en el cuadro 300")
+    o, g = d5["abierta"], d3["suave"]
+    n, lab, st, _ = cv2.connectedComponentsWithStats(o, connectivity=4)
+    recortes = []
+    for i in range(1, n):
+        r, gr, a = mancha(g, lab, st, i)
+        c, e = contorno_y_envolvente(r)
+        sol = solidez(r, a)
+        recortes.append((r, c, e, sol, a))
+        print(f"mancha {i}: área (píxeles) {a}  puntos del contorno {len(c)}  área del contorno "
+              f"{cv2.contourArea(c):.1f}  perímetro {cv2.arcLength(c, True):.1f}  envolvente {cv2.contourArea(e):.1f} "
+              f"(vértices {len(e)})  solidez {a}/{cv2.contourArea(e):.1f} = {sol:.4f}  → "
+              f"{'un pez (libre)' if sol > SOLIDEZ_LIBRE else 'sospechosa'}")
+
+    titulo("Lección 7: solidez en todo m4 y huecos")
+    sols, huecos = [], []
+    ejemplo = {}
+
+    def cada(k, b, ab, f, g):
+        n, lab, st, _ = cv2.connectedComponentsWithStats(ab, connectivity=4)
+        j = -1
+        for i in range(1, n):
+            if st[i, 4] < AREA_MIN:
+                continue
+            j += 1
+            r, gr, a = mancha(g, lab, st, i)
+            sol = solidez(r, a)
+            sols.append(sol)
+            if sol <= SOLIDEZ_LIBRE:
+                rel = rellenar_huecos(gr)
+                cambiados = int((rel != gr).sum())
+                if cambiados:
+                    huecos.append(cambiados)
+                if (k, j) == EJEMPLO_HUECOS:
+                    ejemplo.update(r=r, gr=gr, rel=rel, sol=sol, a=a)
+
+    recorrer(Path(datos) / VIDEO, d2["F"], cada)
+    sols = np.array(sols)
+    print(f"manchas de {AREA_MIN} px o más: {len(sols)}; libres (> {SOLIDEZ_LIBRE}): {(sols > SOLIDEZ_LIBRE).sum()} "
+          f"({(sols > SOLIDEZ_LIBRE).mean():.0%}); sospechosas: {(sols <= SOLIDEZ_LIBRE).sum()}")
+    print(f"solidez: percentiles 5, 50, 95 = {np.round(np.percentile(sols, [5, 50, 95]), 3).tolist()}; "
+          f"máxima {sols.max():.3f}")
+    print(f"sospechosas con algún hueco rellenado: {len(huecos)}; píxeles rellenados: mediana {np.median(huecos):.0f}, "
+          f"máximo {max(huecos)}")
+    e = ejemplo
+    print(f"ejemplo: cuadro {EJEMPLO_HUECOS[0]}, mancha {EJEMPLO_HUECOS[1]}: área {e['a']}, solidez {e['sol']:.3f}")
+    for T in UMBRALES:
+        antes = (e["gr"] < T).astype(np.uint8)
+        despues = (e["rel"] < T).astype(np.uint8)
+        hu = cv2.connectedComponentsWithStats(1 - antes, connectivity=4)
+        cerrados = [int(hu[2][i, 4]) for i in range(1, hu[0])
+                    if hu[2][i, 0] > 0 and hu[2][i, 1] > 0 and hu[2][i, 0] + hu[2][i, 2] < antes.shape[1]
+                    and hu[2][i, 1] + hu[2][i, 3] < antes.shape[0]]
+        print(f"  T = {T}: pez {int(antes.sum())} → {int(despues.sum())} px; huecos cerrados antes: "
+              f"{sorted(cerrados)}")
+
+    titulo("Lección 7: ejercicios")
+    for nombre, m in (("bloque 3×3", np.ones((3, 3), np.uint8)), ("bloque 40×20", np.ones((20, 40), np.uint8))):
+        r = np.pad(m, 1)
+        c, env = contorno_y_envolvente(r)
+        print(f"{nombre}: {int(m.sum())} píxeles; envolvente por los centros {cv2.contourArea(env):.0f}; "
+              f"solidez {solidez(r, int(m.sum())):.3f}")
+    L = np.array([[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]], np.float32)
+    print(f"L de 3 cuadrados: área {cv2.contourArea(L):.1f}, envolvente {cv2.contourArea(cv2.convexHull(L)):.1f}, "
+          f"solidez {cv2.contourArea(L) / cv2.contourArea(cv2.convexHull(L)):.3f}")
+    toy = np.array([[255, 255, 255, 255, 255, 255, 255],
+                    [255, 80, 80, 90, 85, 80, 255],
+                    [255, 80, 150, 160, 100, 85, 255],
+                    [255, 85, 140, 110, 95, 80, 255],
+                    [255, 80, 85, 80, 80, 200, 255],
+                    [255, 255, 255, 255, 255, 255, 255]], np.uint8)
+    print(f"huecos de juguete:\n{toy}\n → relleno:\n{rellenar_huecos(toy)}")
+
+    if figuras:
+        figuras_leccion7(figuras, recortes, sols, ejemplo)
 
 
 # --- Figuras -----------------------------------------------------------------
@@ -1110,6 +1226,69 @@ def figuras_leccion6(carpeta, m, areas, gd, reg, ks):
     print(f"\nFiguras de la lección 6 guardadas en {carpeta}")
 
 
+def figuras_leccion7(carpeta, recortes, sols, e):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    estilo(plt)
+    carpeta = Path(carpeta)
+
+    fig, axs = plt.subplots(1, 4, figsize=(11, 3.3), gridspec_kw=dict(width_ratios=[r.shape[1] / r.shape[0] for r, *_ in recortes]))
+    for k, (ax, (r, c, env, sol, a)) in enumerate(zip(axs, recortes), start=1):
+        ax.imshow(r, cmap="gray_r", vmin=0, vmax=2.5, interpolation="nearest")
+        cc = np.vstack([c[:, 0], c[:1, 0]])
+        ee = np.vstack([env[:, 0], env[:1, 0]])
+        ax.plot(cc[:, 0], cc[:, 1], color=ACENTO, lw=1.6)
+        ax.plot(ee[:, 0], ee[:, 1], color=ORO, lw=2, ls="--")
+        ax.set_title(f"mancha {k}: solidez {sol:.3f}", fontsize=10.5,
+                     color="#b83a25" if sol <= SOLIDEZ_LIBRE else TINTA)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+    fig.tight_layout()
+    fig.savefig(carpeta / "solidez-cuadro300.png")
+    plt.close(fig)
+
+    fig, ax = plt.subplots(figsize=(9, 3.6))
+    bins = np.linspace(0.3, 1.1, 41)
+    ax.hist(sols[sols > SOLIDEZ_LIBRE], bins=bins, color=ACENTO, edgecolor="white", lw=.6, label="libres: un pez")
+    ax.hist(sols[sols <= SOLIDEZ_LIBRE], bins=bins, color=LINEA, edgecolor=SUAVE, lw=.6, label="sospechosas: se analizan")
+    ax.axvline(SOLIDEZ_LIBRE, color=ORO, ls="--", lw=1.8)
+    ax.text(SOLIDEZ_LIBRE - 0.01, ax.get_ylim()[1] * 0.92, f"{SOLIDEZ_LIBRE}", color=ORO, weight="bold", ha="right")
+    ax.set_xlabel("solidez")
+    ax.set_ylabel("manchas")
+    ax.grid(axis="y", color=LINEA, lw=.6)
+    ax.legend(frameon=False, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(carpeta / "solidez-m4.png")
+    plt.close(fig)
+
+    T = UMBRALES[-1]
+    antes, despues = e["gr"] < T, e["rel"] < T
+    fig, axs = plt.subplots(1, 3, figsize=(11, 2.9))
+    axs[0].imshow(e["gr"], cmap="gray", vmin=0, vmax=255, interpolation="nearest")
+    axs[0].set_title("la mancha en gris", fontsize=10.5, color=TINTA)
+    rgb = np.ones((*antes.shape, 3))
+    rgb[antes] = (0.11, 0.11, 0.18)
+    axs[1].imshow(rgb, interpolation="nearest")
+    axs[1].set_title(f"menor que {T}: con huecos", fontsize=10.5, color=TINTA)
+    rgb2 = np.ones((*antes.shape, 3))
+    rgb2[despues] = (0.11, 0.11, 0.18)
+    rgb2[despues & ~antes] = (0.72, 0.23, 0.15)
+    axs[2].imshow(rgb2, interpolation="nearest")
+    axs[2].set_title(f"tras rellenar (en rojo, lo rellenado)", fontsize=10.5, color=TINTA)
+    for ax in axs:
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_color(LINEA)
+    fig.tight_layout()
+    fig.savefig(carpeta / "huecos-ejemplo.png")
+    plt.close(fig)
+    print(f"\nFiguras de la lección 7 guardadas en {carpeta}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", default=os.environ.get("FCDATAZJU", "FCDataZJU"),
@@ -1130,6 +1309,7 @@ def main():
     leccion4(cap, d, d2, d3, args.figuras, args.web)
     d5 = leccion5(d3, args.figuras)
     leccion6(args.datos, d2, d5, args.figuras)
+    leccion7(args.datos, d2, d3, d5, args.figuras)
 
 
 if __name__ == "__main__":

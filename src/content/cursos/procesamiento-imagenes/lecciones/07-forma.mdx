@@ -1,0 +1,247 @@
+---
+title: "Forma: solidez y relleno de huecos"
+course: procesamiento-imagenes
+order: 7
+duration: 35
+description: "El primer paso para separar peces que se tocan: la solidez decide qué manchas analizar, y el relleno de huecos tapa los brillos que crearían cuellos falsos."
+objectives:
+  - Obtener el contorno y la envolvente convexa de una mancha con OpenCV.
+  - Calcular la solidez e interpretar por qué una mancha con varios peces suele ser poco sólida.
+  - Explicar por qué la solidez es solo un filtro y no decide cuántos peces hay.
+  - Aplicar a mano la regla de relleno de huecos del contador.
+prerequisites:
+  - "Lección 6: componentes conexos"
+slides: procesamiento-imagenes/forma
+materials:
+  - title: escena.py
+    file: escena.py
+    description: "Calcula todos los números y figuras del curso. Necesita FCDataZJU: «python escena.py --datos ruta/a/FCDataZJU»."
+updated: 2026-12-02
+---
+
+## Una mancha, varios peces
+
+Al final de la lección 6, el cuadro 300 tiene 4 manchas, pero 5 peces: la mancha 3 son **dos peces
+pegados** a la pared. Si el contador contara manchas, perdería peces cada vez que dos se tocan. Las
+lecciones 7, 8 y 9 siguen los cinco pasos con que el contador separa una mancha
+([`separacion.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/separacion.py)):
+
+1. **Solidez:** solo se analizan las manchas poco convexas (esta lección).
+2. **Relleno de huecos:** se tapan los brillos pequeños dentro del pez (esta lección).
+3. **Distancia:** se mide lo lejos que está cada píxel del borde (lección 8).
+4. **Persistencia:** cada «cima» de esa distancia que sobresale lo bastante es un pez (lección 9).
+5. **Crecimiento de regiones:** cada píxel de la mancha se reparte entre los peces (lección 9).
+
+## Contorno y envolvente convexa
+
+El **contorno** de una mancha es la línea que recorre su borde. OpenCV lo encuentra con
+
+```python
+contornos, _ = cv2.findContours(r, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+```
+
+- `RETR_EXTERNAL`: solo el contorno exterior, sin los de los huecos interiores.
+- `CHAIN_APPROX_SIMPLE`: guarda solo las esquinas; un tramo recto se resume en sus dos extremos.
+
+El contorno pasa por los **centros** de los píxeles del borde. Por eso el área del polígono es algo menor
+que el número de píxeles: la mancha 1 del cuadro 300 tiene 2433 píxeles, pero su contorno (107 puntos)
+encierra 2327.5 <Ayuda>cv2.contourArea calcula el área del polígono que une los centros de los píxeles del borde. Media fila de píxeles de todo el borde queda fuera: la diferencia, 105.5, es parecida a la mitad del perímetro (244.2 / 2 = 122).</Ayuda>.
+
+La **envolvente convexa** (`cv2.convexHull`) es el menor polígono **convexo** que contiene al contorno.
+Imagina una liga elástica estirada alrededor de la mancha: toca los puntos más salientes y salta por
+encima de las entradas. La de la mancha 1 tiene 17 vértices.
+
+## La solidez
+
+La **solidez** compara el área de la mancha con la de su envolvente:
+
+$$
+\text{solidez} = \frac{\text{área de la mancha (píxeles)}}{\text{área de la envolvente convexa}} \tag{1}
+$$
+
+- Un pez **recto**, casi una elipse, es casi convexo: su solidez es alta, cerca de 1.
+- Dos peces que se tocan forman entradas (en «V», en «X», en «T»): la liga salta por encima y la
+  envolvente crece. La solidez **baja**.
+
+El contador usa `solidez_libre` = **0.94** (perfil `pez_lubina`). Si la solidez es **mayor**, la mancha es
+**libre**: un solo pez, y no se analiza más. Si no, es **sospechosa** y pasa al resto de los pasos.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/solidez-cuadro300.png"
+  alt="Las cuatro manchas del cuadro 300 en gris, cada una con su contorno en azul y su envolvente convexa discontinua en dorado. La mancha 1 (un pez curvo) y la mancha 3 (dos peces juntos, con una entrada profunda entre ellos) tienen la envolvente bastante más grande que la mancha; las manchas 2 y 4 (peces rectos) casi coinciden con su envolvente."
+  caption="Las 4 manchas del cuadro 300 con su contorno (azul) y su envolvente convexa (dorado). En rojo, las sospechosas. Calculado a partir de un cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+| Mancha | Solidez | Decisión |
+|---|---|---|
+| 1 | 0.9051 <Ayuda>2433 píxeles / 2688.0 de envolvente = 0.9051</Ayuda> | sospechosa |
+| 2 | 0.9718 <Ayuda>3204 píxeles / 3297.0 de envolvente = 0.9718</Ayuda> | libre |
+| 3 | 0.8924 <Ayuda>7235 píxeles / 8107.0 de envolvente = 0.8924</Ayuda> | sospechosa |
+| 4 | 0.9571 <Ayuda>3657 píxeles / 3821.0 de envolvente = 0.9571</Ayuda> | libre |
+
+La mancha 3, con sus dos peces, es sospechosa, como debe ser. Pero la **mancha 1 también**, y es un
+solo pez: está **curvado**, y una curva también deja una entrada bajo la liga. La solidez no cuenta
+peces; solo decide **qué manchas vale la pena analizar**. La lección 9 encontrará una sola cima en la
+mancha 1 y la dejará entera.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/solidez-m4.png"
+  alt="Histograma de la solidez de las manchas de m4: un pico alto entre 0.94 y 1, en azul (libres), y una cola larga hacia la izquierda, hasta 0.5, en gris (sospechosas)."
+  caption="Solidez de las 534 manchas de 350 píxeles o más de los 499 cuadros de m4. Calculado con el video m4 de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+En todo m4, **326 de las 534 manchas** (el 61 %) son libres: el contador se ahorra el análisis más caro
+en la mayoría. Las otras 208 siguen adelante. La mitad de las manchas tiene solidez 0.951 o más.
+
+<Callout type="nota" title="¿Solidez mayor que 1?">
+Algunas manchas tienen solidez **mayor que 1** (la mayor de m4, 1.076). Es posible porque el numerador
+cuenta píxeles enteros y la envolvente pasa por sus **centros**. En una mancha compacta, la media fila de
+píxeles del borde que queda fuera de la envolvente pesa más que las pequeñas entradas. En manchas de
+miles de píxeles el efecto es de pocos por ciento.
+</Callout>
+
+## El relleno de huecos
+
+En la lección 8, el contador no mirará solo la silueta con el umbral 146: también mirará el **núcleo**
+oscuro del pez con umbrales más estrictos, `umbral2` = 125 y `umbral3` = 105. Con esos umbrales aparece
+un problema. Los **brillos** del lomo (reflejos de la luz, escamas) son más claros que 105 y dejan
+**huecos** dentro del pez. Un hueco cerca del centro se parece a un **estrechamiento**, y la lección 8
+mostrará que un estrechamiento es justo lo que sugiere que ahí se tocan dos peces.
+
+La etapa `rellenar_huecos` los tapa antes. Para cada umbral $T$ = 146, 125 y 105, en orden:
+
+1. Busca las regiones **claras** de la mancha ($g \ge T$) con conectividad 4.
+2. Se queda con las que tienen **60 píxeles o menos** (`hueco_max`) y **no tocan** el borde de la caja
+   de la mancha: están **encerradas** por el pez.
+3. Las pinta con el gris 90, el del cuerpo de un pez, por debajo de los tres umbrales.
+
+Una región que toca la caja no es un hueco sino fondo, o una **entrada** entre dos peces, y no se toca.
+El límite de 60 píxeles respeta los espacios grandes encerrados entre varios peces.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/huecos-ejemplo.png"
+  alt="Tres vistas de un pez curvo: en gris; los píxeles menores que 105, con dos huecos claros en el lomo y uno diminuto; y el mismo umbral tras rellenar, con los huecos rellenados marcados en rojo."
+  caption="La mancha 1 del cuadro 285 de m4 (un pez curvo, solidez 0.813): sus píxeles menores que 105 antes y después de rellenar los huecos. Calculado a partir de un cuadro de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+En este pez (2254 píxeles, solidez 0.813) no hay huecos con 146 ni con 125. Con 105 aparecen **tres**,
+de 1, 10 y 35 píxeles: todos menores que 60 y encerrados. Se rellenan, y la región más oscura que 105
+pasa de 1460 a 1506 píxeles <Ayuda>1 + 10 + 35 = 46 píxeles rellenados; 1460 + 46 = 1506.</Ayuda>.
+En todo m4, **116 de las 208** manchas sospechosas tienen algún hueco rellenado; la mitad, 5 píxeles o
+menos, y la que más, 79.
+
+Después de rellenar, el contador añade a la silueta los píxeles rellenados que ahora quedan por debajo
+de 146: así un hueco en el umbral principal tampoco deja un agujero en la mancha.
+
+<Callout type="idea" title="¿Por qué no un cierre?">
+El cierre de la lección 5 también rellena huecos, pero rellena **cualquier** entrada pequeña, también las
+que separan dos peces, y puede pegarlos. El relleno de huecos solo toca regiones **encerradas** y
+pequeñas, y no cambia el contorno exterior de la mancha.
+</Callout>
+
+## En código
+
+```python title="forma.py"
+import cv2
+import numpy as np
+
+def solidez(r, area):
+    """r: silueta de la mancha (uint8, 0/1) en su caja; area: su número de píxeles."""
+    c = max(cv2.findContours(r, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea)
+    return area / max(1.0, cv2.contourArea(cv2.convexHull(c)))
+
+def rellenar_huecos(gris, umbrales=(146, 125, 105), hueco_max=60, cuerpo=90):
+    """gris: la mancha en gris dentro de su caja, con 255 fuera de la silueta."""
+    o = gris.copy()
+    h, w = gris.shape
+    for T in umbrales:
+        n, lab, st, _ = cv2.connectedComponentsWithStats((o >= T).astype(np.uint8), connectivity=4)
+        for i in range(1, n):
+            x, y, a, b, c = st[i]
+            if c <= hueco_max and x > 0 and y > 0 and x + a < w and y + b < h:
+                o[lab == i] = cuerpo
+    return o
+```
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="La mancha 1 del cuadro 300 es un solo pez, pero su solidez es 0.905 < 0.94. ¿Qué pasa con ella?"
+  options={[
+    'Se descarta porque no es un pez',
+    'Se cuenta como dos peces',
+    'Es sospechosa: pasa a los pasos de distancia y persistencia, que deciden cuántos peces hay',
+    'Se rellenan sus huecos y se cuenta como libre',
+  ]}
+  answer={2}
+  explanation="La solidez solo filtra: las manchas muy convexas se dan por un pez y no se analizan más. Las demás, como este pez curvo, pasan a las lecciones 8 y 9, que encontrarán una sola cima y lo dejarán entero."
+/>
+
+<Quiz
+  question="En el relleno de huecos, ¿por qué una región clara que toca la caja de la mancha no se rellena?"
+  options={[
+    'Porque es demasiado grande',
+    'Porque no está encerrada por el pez: es fondo o una entrada entre peces',
+    'Porque su gris es mayor que 146',
+    'Porque OpenCV no puede etiquetarla',
+  ]}
+  answer={1}
+  explanation="Un hueco de verdad está rodeado de pez. Si la región llega al borde de la caja, comunica con el exterior: rellenarla podría tapar justo la entrada que separa dos peces."
+/>
+
+<Quiz
+  question="¿Qué fracción de las manchas de m4 se da por un solo pez solo por su solidez?"
+  options={['Un 10 %', 'Un 29 %', 'Un 61 %', 'Todas']}
+  answer={2}
+  explanation="326 de las 534 manchas tienen solidez mayor que 0.94: el 61 %. Solo las otras 208 pasan por el análisis más caro."
+/>
+
+**Ejercicio 1.** Una figura en forma de **L** está hecha de tres cuadrados de lado 1: dos en la fila de
+abajo y uno encima del de la izquierda. Calcula su área, la de su envolvente convexa y su solidez.
+
+<details>
+<summary>Mostrar solución</summary>
+
+- Área: 3 cuadrados, $3$.
+- La envolvente va de $(0, 0)$ a $(2, 0)$, sube a $(2, 1)$, corta en diagonal hasta $(1, 2)$ y vuelve
+  por $(0, 2)$. Es el cuadrado de $2 \times 2$ menos el triángulo de la esquina, de área $1/2$:
+  $4 - 0.5 = 3.5$.
+- Solidez: $3 / 3.5 = 0.857$, por debajo de 0.94. La entrada de la L la hace sospechosa.
+</details>
+
+**Ejercicio 2.** Una mancha es un bloque de $3 \times 3$ píxeles. ¿Cuánto mide su envolvente, si pasa por
+los centros de los píxeles del borde? ¿Y su solidez? Repite con un bloque de $40 \times 20$.
+
+<details>
+<summary>Mostrar solución</summary>
+
+- $3 \times 3$: los centros de los píxeles de las esquinas forman un cuadrado de lado 2, de área 4.
+  Solidez: $9/4 = 2.25$.
+- $40 \times 20$: el rectángulo de los centros mide $39 \times 19 = 741$. Solidez: $800/741 = 1.080$.
+
+En manchas pequeñas la solidez puede pasar mucho de 1; en manchas del tamaño de un pez, el efecto es
+pequeño. Por eso el área mínima (350) también protege a la solidez.
+</details>
+
+**Ejercicio 3.** Aplica la regla de relleno de huecos a esta mancha en gris (255 es fuera de la silueta):
+
+$$
+\begin{bmatrix}
+255&255&255&255&255&255&255\\ 255&80&80&90&85&80&255\\ 255&80&150&160&100&85&255\\
+255&85&140&110&95&80&255\\ 255&80&85&80&80&200&255\\ 255&255&255&255&255&255&255
+\end{bmatrix}
+$$
+
+¿Qué píxeles se pintan de 90, y con qué umbral? ¿Qué pasa con el 200?
+
+<details>
+<summary>Mostrar solución</summary>
+
+- **T = 146:** las regiones $\ge 146$ son el marco de 255 (toca la caja: no se toca), el 200 (unido al
+  marco: tampoco) y el par 150, 160, encerrado. Se pintan de 90.
+- **T = 125:** ahora también es clara el 140, encerrado y solo. Se pinta de 90.
+- **T = 105:** queda el 110, encerrado. Se pinta de 90.
+
+El 200 de la esquina $(5, 4)$ sigue igual: comunica con el marco exterior, así que no es un hueco sino
+una entrada. Los umbrales se aplican **en orden** sobre la imagen ya rellenada.
+</details>

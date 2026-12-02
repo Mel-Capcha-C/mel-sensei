@@ -1,7 +1,7 @@
 # Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
 
 - **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
-- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 6 escritas (2026-12-02).
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 7 escritas (2026-12-02).
 - **Fuentes:** el contador de peces de Mel, repositorio público
   <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
   `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
@@ -89,7 +89,7 @@ Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 | 5 | `05-morfologia.mdx` | Elemento estructurante (el del contador: elipse 3×3 de OpenCV); erosión, dilatación, **apertura** y cierre; quitar ruido sin perder el pez (interactivo en la matriz 8×8) | `abrir` | escrita (falta revisión de Mel) |
 | 6 | `06-componentes.mdx` | Conectividad 4 y 8 (el contador usa 4 para las manchas y 8 para las cimas: por qué); **etiquetado en dos pasadas** (unión-búsqueda); área y caja; `area_min`; **supresión de estáticos** por persistencia temporal | `componentes`, `Estaticos` | escrita (falta revisión de Mel) |
 | **Parte 3** | **Separar peces que se tocan** | | | |
-| 7 | `07-forma.mdx` | Contorno, envolvente convexa, **solidez**; relleno de huecos (brillos que crean cuellos falsos) | `solidez`, `rellenar_huecos` | pendiente |
+| 7 | `07-forma.mdx` | Contorno, envolvente convexa, **solidez**; relleno de huecos (brillos que crean cuellos falsos) | `solidez`, `rellenar_huecos` | escrita (falta revisión de Mel) |
 | 8 | `08-distancia.mdx` | **Transformada de distancia** (euclidiana, chamfer, máscara 5×5 de OpenCV); promedio en tres umbrales; cortes en el borde de la ROI | `campo_distancia` | pendiente |
 | 9 | `09-persistencia.mdx` | Barrido de niveles: nacimiento y fusión de **cimas**, `razon` y `cima_min` (persistencia topológica); reparto por **crecimiento de regiones**; por qué no `cv2.watershed` (el defecto del prototipo). Animación Manim del «agua que baja» | `cimas_completo`, `repartir` | pendiente |
 | **Parte 4** | **Del cuadro al video: seguir y contar** | | | |
@@ -152,5 +152,10 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
   estáticos con el video **c3** (carpines): una mancha borrosa desde el cuadro 451 se marca estática en
   360 cuadros, igual que la clase `Estaticos` del contador. Revisión exploratoria (no está en el script):
   con el contador, c3 es el **único** de los 52 videos con objetos estáticos.
-- Siguiente: lección 7 (forma: contorno, envolvente convexa, solidez, relleno de huecos).
+- **Lección 7 escrita** (2026-12-02): solidez de las 4 manchas del cuadro 300 (el pez curvo de arriba
+  también es sospechoso, 0.905); en m4, 326 de 534 manchas libres; relleno de huecos con el pez curvo
+  de la mancha 1 del cuadro 285 (huecos de 1, 10 y 35 px a 105). Las funciones propias de `escena.py`
+  dan los mismos conteos que `separacion.py`.
+- Siguiente: lección 8 (transformada de distancia: euclidiana, chamfer 5×5 de OpenCV, promedio en tres
+  umbrales, cortes en el borde de la ROI).
 - Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.
