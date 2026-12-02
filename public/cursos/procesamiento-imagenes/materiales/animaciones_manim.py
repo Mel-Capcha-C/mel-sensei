@@ -4,6 +4,7 @@ Estilo 3Blue1Brown con Manim Community Edition. Render (calidad alta):
 
     manim -qh animaciones_manim.py MedianaTemporal      # lección 2: la mediana temporal de un píxel (32 s)
     manim -qh animaciones_manim.py AguaQueBaja          # lección 9: persistencia de cimas en dos perfiles
+    manim -qh animaciones_manim.py Asociacion           # lección 11: voraz contra algoritmo húngaro
 
 Los números salen de escena.py (lección 2): las 60 muestras del píxel (75, 491) del video m4 de
 FCDataZJU (Zhou, 2022, CC BY 4.0), tomadas en 60 cuadros repartidos entre el 0 y el 498.
@@ -306,4 +307,154 @@ class AguaQueBaja(Scene):
         regla = MathTex(r"\text{pez aparte si}\quad \frac{t}{c} < 0.88,\quad c \ge 7.5,\quad \text{área} \ge 60",
                         font_size=36, color=ORO).next_to(rot, DOWN, aligned_edge=LEFT, buff=0.3)
         self.play(FadeOut(formula), FadeOut(veredicto), FadeOut(fusion), Write(regla), run_time=1.8)
+        self.wait(2)
+
+
+# --- Lección 11: asociación (salida de escena.py, «el cuadro 355 de m4») ----------
+# Pistas del cuadro 354: (id, centro, predicción del centro en el 355), coordenadas 1280 × 720
+PISTAS = [(149, (631.6, 612.1), (1101.8, 607.5)),
+          (150, (731.7, 580.0), (1243.4, 582.0)),
+          (152, (721.7, 633.7), (1296.3, 613.9))]
+SIGMA = (26.7, 10.8)                                   # σ de la predicción en x y en y (con memoria)
+DETS = [(2, (1163.5, 600.5)), (3, (1116.6, 612.1)), (4, (1243.1, 587.4))]
+PUNTAJES = [[12.93, 10.19, None], [10.38, 2.93, 12.19], [0.07, None, 7.98]]
+PASOS_HUNGARO = [
+    ("coste = −puntaje (0 si imposible)", [[-12.93, -10.19, 0], [-10.38, -2.93, -12.19], [-0.07, 0, -7.98]]),
+    ("restar el mínimo de cada fila", [[0, 2.74, 12.93], [1.81, 9.26, 0], [7.91, 7.98, 0]]),
+    ("restar el mínimo de cada columna", [[0, 0, 12.93], [1.81, 6.52, 0], [7.91, 5.24, 0]]),
+    ("ajustar: −1.81 libres, +1.81 en el cruce", [[0, 0, 14.74], [0, 4.71, 0], [6.10, 3.43, 0]]),
+]
+VERDE = "#83C167"
+
+
+class Asociacion(Scene):
+    """Cuadro 355 de m4: tres pistas, tres detecciones; la elección voraz y la del algoritmo húngaro."""
+
+    def rotulo(self, texto):
+        return Text(texto, font_size=30, color=WHITE).to_corner(UL, buff=0.45)
+
+    @staticmethod
+    def P(x, y):                                      # canal → pantalla (vertical ×3 para separar los peces)
+        return np.array([(x - 960) * 0.016, -(y - 600) * 0.048 - 0.3, 0])
+
+    def celdas(self, valores, origen, fmt="{:.2f}", color=WHITE):
+        g = VGroup()
+        for i, fila in enumerate(valores):
+            for j, v in enumerate(fila):
+                t = r"\text{---}" if v is None else fmt.format(v + 0.0)
+                m = MathTex(t, font_size=34, color=color)
+                m.move_to(origen + np.array([1.45 * j, -0.75 * i, 0]))
+                g.add(m)
+        return g
+
+    def construct(self):
+        self.camera.background_color = BG
+        colores = [AZUL, ORO, VERDE]
+
+        # 1) Predicciones y detecciones
+        r = self.rotulo("m4, del cuadro 354 al 355")
+        self.play(Write(r))
+        salida = DashedLine(self.P(1280, 545), self.P(1280, 670), color=GREY_B)
+        t_sal = Text("salida", font_size=22, color=GREY_B).next_to(salida, UP, buff=0.1)
+        nota = Text("(escala vertical ×3)", font_size=20, color=GREY_B).to_corner(DL, buff=0.4)
+        self.play(Create(salida), FadeIn(t_sal), FadeIn(nota))
+        puntos, flechas, elipses, nombres = VGroup(), VGroup(), VGroup(), VGroup()
+        for (pid, c, pr), col in zip(PISTAS, colores):
+            d = Dot(self.P(*c), radius=0.1, color=col)
+            n = Text(str(pid), font_size=24, color=col).next_to(d, LEFT, buff=0.15)
+            e = Ellipse(width=4 * SIGMA[0] * 0.016, height=4 * SIGMA[1] * 0.048, color=col).move_to(self.P(*pr))
+            f = Arrow(self.P(*c), self.P(*pr), buff=0.1, color=col, stroke_width=3, max_tip_length_to_length_ratio=0.04)
+            puntos.add(d)
+            nombres.add(n)
+            elipses.add(e)
+            flechas.add(f)
+        self.play(LaggedStart(*[GrowFromCenter(d) for d in puntos], lag_ratio=0.2), FadeIn(nombres))
+        self.play(Transform(r, self.rotulo("Cada pista predice su salto")))
+        self.play(LaggedStart(*[GrowArrow(f) for f in flechas], lag_ratio=0.2), run_time=2)
+        self.play(LaggedStart(*[Create(e) for e in elipses], lag_ratio=0.2))
+        dets = VGroup()
+        for j, c in DETS:
+            sq = Square(0.22, color=WHITE, fill_opacity=0.9).move_to(self.P(*c))
+            sq.add(Text(str(j), font_size=22, color=WHITE).next_to(sq, DOWN, buff=0.12))
+            dets.add(sq)
+        self.play(Transform(r, self.rotulo("Llegan tres detecciones: ¿cuál es cuál?")))
+        self.play(LaggedStart(*[FadeIn(d, scale=0.5) for d in dets], lag_ratio=0.2))
+        self.wait(2)
+
+        # 2) Grafo y matriz de puntajes
+        self.play(FadeOut(VGroup(salida, t_sal, nota, flechas, elipses, puntos, nombres, dets)))
+        self.play(Transform(r, self.rotulo("Un puntaje por pareja (— = imposible)")))
+        izq = [np.array([-5.6, 1.2 - 1.2 * i, 0]) for i in range(3)]
+        der = [np.array([-2.6, 1.2 - 1.2 * i, 0]) for i in range(3)]
+        nodos_p = VGroup(*[VGroup(Dot(izq[i], radius=0.12, color=colores[i]),
+                                  Text(str(PISTAS[i][0]), font_size=26, color=colores[i]).next_to(izq[i], LEFT))
+                           for i in range(3)])
+        nodos_d = VGroup(*[VGroup(Square(0.24, color=WHITE, fill_opacity=0.9).move_to(der[j]),
+                                  Text(f"det. {DETS[j][0]}", font_size=24).next_to(der[j], RIGHT))
+                           for j in range(3)])
+        aristas = {}
+        for i in range(3):
+            for j in range(3):
+                if PUNTAJES[i][j] is not None:
+                    aristas[(i, j)] = Line(izq[i], der[j], color=GREY_C, stroke_width=2)
+        origen = np.array([1.6, 1.2, 0])
+        tabla = self.celdas(PUNTAJES, origen)
+        cab_c = VGroup(*[Text(f"det. {DETS[j][0]}", font_size=22, color=GREY_B).move_to(origen + np.array([1.45 * j, 0.7, 0]))
+                         for j in range(3)])
+        cab_f = VGroup(*[Text(str(PISTAS[i][0]), font_size=24, color=colores[i]).move_to(origen + np.array([-1.1, -0.75 * i, 0]))
+                         for i in range(3)])
+        self.play(FadeIn(nodos_p), FadeIn(nodos_d), *[Create(a) for a in aristas.values()])
+        self.play(FadeIn(cab_c), FadeIn(cab_f), Write(tabla))
+        self.wait(1.5)
+
+        def celda(i, j):
+            return tabla[3 * i + j]
+
+        # 3) Voraz
+        self.play(Transform(r, self.rotulo("Voraz: la mejor pareja primero")))
+        elegidas = []
+        for (i, j) in ((0, 0), (1, 2)):
+            caja = SurroundingRectangle(celda(i, j), color=ROJO, buff=0.1)
+            self.play(Create(caja), aristas[(i, j)].animate.set_color(ROJO).set_stroke(width=6))
+            otros = [celda(i, q) for q in range(3) if q != j] + [celda(q, j) for q in range(3) if q != i]
+            self.play(*[m.animate.set_opacity(0.25) for m in otros])
+            elegidas.append(caja)
+        falta = Text("152: sin pareja", font_size=26, color=ROJO).move_to(np.array([-4.1, -2.3, 0]))
+        suma_v = MathTex(r"\text{voraz: } 12.93 + 12.19 = 25.12", font_size=36, color=ROJO).move_to(np.array([3.0, -1.5, 0]))
+        self.play(Indicate(nodos_p[2], color=ROJO), Write(falta))
+        self.play(Write(suma_v))
+        self.wait(2)
+        self.play(FadeOut(VGroup(*elegidas, falta)), *[m.animate.set_opacity(1) for m in tabla],
+                  *[a.animate.set_color(GREY_C).set_stroke(width=2) for a in aristas.values()],
+                  suma_v.animate.scale(0.7).to_corner(DL, buff=0.45))
+
+        # 4) Algoritmo húngaro
+        self.play(Transform(r, self.rotulo("Algoritmo húngaro: el mejor conjunto")))
+        paso_txt = None
+        for k, (nombre, M) in enumerate(PASOS_HUNGARO):
+            nueva = self.celdas(M, origen, color=WHITE)
+            t = Text(nombre, font_size=24, color=ORO).move_to(np.array([3.05, -1.5, 0]))
+            anim = [Transform(tabla, nueva)]
+            anim.append(Transform(paso_txt, t) if paso_txt else FadeIn(t))
+            self.play(*anim, run_time=1.5)
+            paso_txt = paso_txt or t
+            if k == 2:                                    # 2 líneas tapan todos los ceros: hace falta ajustar
+                fila = Line(origen + np.array([-0.6, 0, 0]), origen + np.array([3.5, 0, 0]), color=ORO, stroke_width=6).set_opacity(0.6)
+                col = Line(origen + np.array([2.9, 0.35, 0]), origen + np.array([2.9, -1.85, 0]), color=ORO, stroke_width=6).set_opacity(0.6)
+                dos = Text("2 líneas < 3: ajustar", font_size=24, color=ORO).move_to(np.array([3.05, -2.1, 0]))
+                self.play(Create(fila), Create(col), FadeIn(dos))
+                self.wait(1.5)
+                self.play(FadeOut(VGroup(fila, col, dos)))
+            self.wait(1)
+        asign = [(2, 2), (1, 0), (0, 1)]                  # se empieza por la fila con un solo cero
+        cajas = VGroup()
+        for i, j in asign:
+            c = SurroundingRectangle(celda(i, j), color=VERDE, buff=0.1)
+            cajas.add(c)
+            self.play(Create(c), aristas[(i, j)].animate.set_color(VERDE).set_stroke(width=6), run_time=0.8)
+        suma_h = MathTex(r"10.19 + 10.38 + 7.98 = 28.55", font_size=36, color=VERDE).move_to(np.array([3.05, -2.2, 0]))
+        self.play(Transform(paso_txt, Text("una asignación de ceros: óptima", font_size=24, color=VERDE).move_to(np.array([3.05, -1.5, 0]))),
+                  Write(suma_h))
+        self.wait(1.5)
+        self.play(Transform(r, self.rotulo("Óptimo de la suma, no de cada pareja")))
         self.wait(2)

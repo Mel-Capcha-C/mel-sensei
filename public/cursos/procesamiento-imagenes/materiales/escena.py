@@ -12,6 +12,7 @@ Requiere:   numpy, opencv-python, scipy (lección 10) y matplotlib (solo para --
 """
 import argparse
 import json
+import math
 import os
 from collections import deque
 from pathlib import Path
@@ -1518,7 +1519,343 @@ def leccion10(datos, figuras):
         cap = cv2.VideoCapture(str(Path(datos) / VIDEO))
         cuadros = [recorte(leer_cuadro(cap, CUADRO_MOV + i)) for i in range(3)]
         figuras_leccion10(figuras, cuadros, tri, v, info, voto, (p1, p2, p0, rx, ry))
-    return dict(v=v, va=va)
+    return dict(v=v, va=va, dets=dets)
+
+
+# --- Lección 11: asociación ---------------------------------------------------------
+# Perfil completo que usa el seguimiento (pez_lubina + canal_fcdatazju)
+PERFIL = dict(GUARDADO, slw=0.15779232161656512, slh=0.22138722729843924, pob_w=4.737556514639931,
+              pob_sw=0.3764639718862855, pob_h=4.2412749080244625, pob_sh=0.44898594732604236,
+              p_perdido=0.02, p_medio=0.004, max_perdidos=1, vistas_por_pez=2.8,
+              margen_entrada=30.0, margen_salida=40.0)
+VACIO = -1e6                       # «imposible»: fuera de la puerta
+CUADRO_ASOC = 355                  # m4: tres peces se amontonan a la salida
+PISTAS_ASOC = (149, 150, 152)      # pistas y detecciones del ejemplo 3 × 3
+DETS_ASOC = (2, 3, 4)
+CUADRO_VORAZ = 223                 # m4: dos peces entran juntos arriba a la izquierda
+HUNGARO_EJERCICIO = [[4, 1, 3], [2, 0, 5], [3, 2, 2]]     # costes del ejercicio a mano
+
+
+def Phi(z):
+    """Función de distribución de la normal estándar."""
+    return 0.5 * (1 + math.erf(z / math.sqrt(2)))
+
+
+def log_colas(d, s):
+    """Log-densidad con colas pesadas: 95 % normal de desviación s, 5 % normal de desviación 3s."""
+    g = lambda q: np.exp(-.5 * (d / q) ** 2) / (q * 2.5066)
+    return float(np.log(.95 * g(s) + .05 * g(3 * s) + 1e-12))
+
+
+def salto_medido(a, b, borde=BORDE):
+    """(salto en x, factor de incertidumbre): 1 sin cortes, 1.1 si una caja está cortada, 2 si las dos."""
+    izq, der = a[0] < borde, b[2] > W_T - borde
+    return desplazamiento(a, b, borde), (2.0 if izq and der else 1.1 if izq or der else 1.0)
+
+
+class Pista:
+    def __init__(self, i, k, b):
+        self.id, self.k, self.b = i, k, b
+        self.rx = self.ry = None           # residuos del último salto (memoria AR(1))
+        self.perdida, self.n = 0, 1        # cuadros seguidos sin detección; vistas
+
+
+class Rastreador:
+    """Seguimiento por asignación óptima (versión didáctica de tracking.py del contador)."""
+
+    def __init__(self, v=PERFIL):
+        self.v, self.act, self.nid, self.confirmadas, self.tasa = v, [], 0, 0, 1.0
+
+    def pred(self, t, pasos):
+        return prediccion(self.v, *centro(t.b), pasos, t.rx, t.ry)
+
+    def p_visible(self, t, dx, sx):
+        """Probabilidad de que el pez siga dentro del canal tras saltar dx ± sx."""
+        return min(max(Phi((W_T + self.v["margen_salida"] - centro(t.b)[0] - dx) / sx), .01), .995)
+
+    def entrada(self, b):
+        """Log-densidad de que en la caja b aparezca un pez nuevo."""
+        v = self.v
+        x, y = centro(b)
+        v0 = salto(v, 0, y)
+        s = 1 - Phi((x + v["margen_entrada"] - v0) / v["sx"])
+        return float(np.log(max(self.tasa, .2) * max(s, v["p_medio"]) / (v0 * H_T)))
+
+    def puntaje(self, t, pasos, b, ent, pr, partes=None):
+        """Log de la razón «mismo pez» / «uno salió y otro entró»."""
+        v = self.v
+        dx, dy, sx, sy = pr
+        pv = self.p_visible(t, dx, sx)
+        d, inc = salto_medido(t.b, b)
+        ddx, ddy = d - dx, centro(b)[1] - centro(t.b)[1] - dy
+        if abs(ddx) > 5 * sx * inc or abs(ddy) > 6 * sy:
+            return VACIO                                       # fuera de la puerta
+        if pasos == 1:
+            s0 = np.log(pv * (1 - v["p_perdido"])) - np.log(1 - pv + v["p_perdido"] * pv)
+        else:
+            s0 = np.log(v["p_perdido"] * pv) - np.log(.5)
+        px, py = log_colas(ddx, sx * inc), log_colas(ddy, sy * inc)
+        talla = 0.0
+        if inc == 1.0 and t.b[0] > BORDE:                      # la talla solo si ninguna caja está cortada
+            for lo, hi, sd, mu, sp in ((0, 2, v["slw"], v["pob_w"], v["pob_sw"]),
+                                       (1, 3, v["slh"], v["pob_h"], v["pob_sh"])):
+                lb, la = np.log(max(b[hi] - b[lo], 1.0)), np.log(max(t.b[hi] - t.b[lo], 1.0))
+                talla += log_colas(lb - la, sd) - log_colas(lb - mu, sp)
+        if partes is not None:
+            partes.update(pv=pv, s0=float(s0), ddx=ddx, ddy=ddy, sx=sx * inc, sy=sy * inc, px=px, py=py,
+                          ent=ent, talla=talla, d=d, dx=dx, dy=dy)
+        return float(s0 + px + py - ent + talla)
+
+    def paso(self, k, cajas):
+        from scipy.optimize import linear_sum_assignment
+        v = self.v
+        cand = [(t, 1 + t.perdida) for t in self.act]
+        n, q = len(cand), len(cajas)
+        ids = [-1] * q
+        ent = [self.entrada(b) for b in cajas]
+        G = np.full((n, q), VACIO)
+        for i, (t, pasos) in enumerate(cand):
+            pr = self.pred(t, pasos)
+            for j, b in enumerate(cajas):
+                G[i, j] = self.puntaje(t, pasos, b, ent[j], pr)
+        usado = set()
+        if n and q:
+            for i, j in zip(*linear_sum_assignment(-np.maximum(G, 0))):
+                if G[i, j] <= 0:
+                    continue                                   # no es el mismo pez
+                t, pasos = cand[i]
+                d, _ = salto_medido(t.b, cajas[j])
+                if pasos == 1:                                 # guarda el residuo para la memoria
+                    x, y = centro(t.b)
+                    t.rx = float(np.clip(d - salto(v, x, y), -3 * v["sx"], 3 * v["sx"]))
+                    t.ry = float(np.clip(centro(cajas[j])[1] - y - v["my"], -3 * v["sy"], 3 * v["sy"]))
+                t.k, t.b, t.perdida, t.n = k, cajas[j], 0, t.n + 1
+                self.confirmadas += t.n == 2
+                ids[j] = t.id
+                usado.add(i)
+        sig = []
+        for i, (t, pasos) in enumerate(cand):
+            if i in usado:
+                sig.append(t)
+                continue
+            dx, _, sx, _ = self.pred(t, pasos)
+            if t.perdida < v["max_perdidos"] and self.p_visible(t, dx, sx) > .3:
+                t.perdida += 1                                 # perdida un cuadro: se la espera
+                sig.append(t)
+        nuevos = 0
+        for j, b in enumerate(cajas):
+            if ids[j] < 0:
+                sig.append(Pista(self.nid, k, b))
+                ids[j] = self.nid
+                self.nid += 1
+                nuevos += 1
+        self.act = sig
+        self.tasa = .7 * self.tasa + .3 * max(nuevos, q / v["vistas_por_pez"])
+        return ids, G, cand
+
+
+def voraz(G):
+    """Asignación voraz: la mejor pareja primero, luego la mejor de las que quedan…"""
+    G, out = G.copy(), {}
+    while G.size:
+        i, j = np.unravel_index(np.argmax(G), G.shape)
+        if G[i, j] <= 0:
+            break
+        out[int(i)] = int(j)
+        G[i, :] = G[:, j] = -np.inf
+    return out
+
+
+def optima(G):
+    from scipy.optimize import linear_sum_assignment
+    return {int(i): int(j) for i, j in zip(*linear_sum_assignment(-np.maximum(G, 0))) if G[i, j] > 0}
+
+
+def lineas_minimas(C, tol=1e-9):
+    """Menor conjunto de filas y columnas que tapa todos los ceros (búsqueda exhaustiva: n pequeño)."""
+    n = len(C)
+    ceros = [(i, j) for i in range(n) for j in range(n) if abs(C[i, j]) < tol]
+    mejor = None
+    for m in range(1 << (2 * n)):
+        filas = {i for i in range(n) if m >> i & 1}
+        cols = {j for j in range(n) if m >> (n + j) & 1}
+        if all(i in filas or j in cols for i, j in ceros):
+            if mejor is None or len(filas) + len(cols) < len(mejor[0]) + len(mejor[1]):
+                mejor = (filas, cols)
+    return mejor
+
+
+def hungaro_a_mano(C):
+    """Algoritmo húngaro (minimiza el coste) con sus pasos, para matrices pequeñas."""
+    from itertools import permutations
+    C = np.array(C, float) + 0.0                  # + 0.0: sin «−0»
+    n = len(C)
+    pasos = [("inicial", C.copy(), None)]
+    C = C - C.min(1, keepdims=True)
+    pasos.append(("restar el mínimo de cada fila", C.copy(), None))
+    C = C - C.min(0, keepdims=True)
+    pasos.append(("restar el mínimo de cada columna", C.copy(), None))
+    while True:
+        filas, cols = lineas_minimas(C)
+        pasos.append((f"tapar los ceros: {len(filas) + len(cols)} líneas", C.copy(), (filas, cols)))
+        if len(filas) + len(cols) == n:
+            break
+        libres = [C[i, j] for i in range(n) for j in range(n) if i not in filas and j not in cols]
+        m = min(libres)
+        for i in range(n):
+            for j in range(n):
+                if i not in filas and j not in cols:
+                    C[i, j] -= m
+                elif i in filas and j in cols:
+                    C[i, j] += m
+        pasos.append((f"ajustar con el menor valor libre, {m:.2f}", C.copy(), None))
+    asig = next(p for p in permutations(range(n)) if all(abs(C[i, p[i]]) < 1e-9 for i in range(n)))
+    return asig, pasos
+
+
+def leccion11(datos, d10, figuras):
+    dets = d10["dets"]
+    m4 = dets["m4"]
+    titulo("Lección 11: seguir m4 cuadro a cuadro")
+    r = Rastreador()
+    guardado = {}
+    for k in sorted(m4):
+        antes = [(t.id, t.b.copy(), t.rx, t.ry, t.perdida) for t in r.act]
+        tasa = r.tasa
+        ids, G, cand = r.paso(k, m4[k])
+        if k == CUADRO_ASOC:
+            guardado = dict(antes=antes, ids=ids, G=G, tasa=tasa, cajas=m4[k])
+        if k == CUADRO_ASOC - 1:
+            guardado_prev = dict(cajas=m4[k], ids=ids)
+    print(f"m4: {r.nid} pistas, {r.confirmadas} vistas en 2 cuadros o más (los peces son 200)")
+    guardado["prev"] = guardado_prev
+
+    titulo(f"Lección 11: el cuadro {CUADRO_ASOC} de m4")
+    G = guardado["G"]
+    print(f"tasa de peces nuevos antes del cuadro: {guardado['tasa']:.3f}")
+    for (i, b, rx, ry, per) in guardado["antes"]:
+        print(f"  pista {i}: centro ({centro(b)[0]:.1f}, {centro(b)[1]:.1f}), perdida {per}, "
+              f"rx {'—' if rx is None else f'{rx:.1f}'}")
+    for j, b in enumerate(guardado["cajas"]):
+        print(f"  detección {j}: centro ({centro(b)[0]:.1f}, {centro(b)[1]:.1f}) → pista {guardado['ids'][j]}")
+    print("  puntajes (filas: pistas; columnas: detecciones; — = fuera de la puerta):")
+    for (i, *_), fila in zip(guardado["antes"], G):
+        print(f"   {i}: " + "  ".join("     —" if g <= VACIO / 2 else f"{g:6.2f}" for g in fila))
+
+    # Desglose de un puntaje: reconstruir el rastreador hasta el cuadro anterior
+    r2 = Rastreador()
+    for k in sorted(m4):
+        if k == CUADRO_ASOC:
+            break
+        r2.paso(k, m4[k])
+    pistas = {t.id: t for t in r2.act}
+    tasa_ok = abs(r2.tasa - guardado["tasa"]) < 1e-12
+    print(f"  (estado reconstruido: {tasa_ok})")
+    cajas = m4[CUADRO_ASOC]
+    ents = [r2.entrada(b) for b in cajas]
+    for pid in PISTAS_ASOC:
+        t = pistas[pid]
+        pr = r2.pred(t, 1 + t.perdida)
+        x, y = centro(t.b)
+        print(f"  pista {pid}: en ({x:.1f}, {y:.1f}) → predicción ({x + pr[0]:.1f}, {y + pr[1]:.1f}) ± ({pr[2]:.1f}, {pr[3]:.1f})")
+    for j in DETS_ASOC:
+        print(f"  detección {j}: caja {np.round(cajas[j], 1).tolist()}")
+    for pid, j in ((149, 2), (149, 3), (152, 4)):
+        t = pistas[pid]
+        pasos = 1 + t.perdida
+        pr = r2.pred(t, pasos)
+        partes = {}
+        g = r2.puntaje(t, pasos, cajas[j], ents[j], pr, partes)
+        print(f"  pista {pid} → detección {j}: predicción Δx = {pr[0]:.1f} ± {pr[2]:.1f}, Δy = {pr[1]:.1f} ± {pr[3]:.1f}; "
+              f"medido Δx = {partes['d']:.1f}; desvíos {partes['ddx']:.1f}, {partes['ddy']:.1f}")
+        print(f"     p_visible = {partes['pv']:.4f}; término de visibilidad {partes['s0']:.3f}; posición x "
+              f"{partes['px']:.3f}, y {partes['py']:.3f}; talla {partes['talla']:.3f}; entrada {partes['ent']:.3f} "
+              f"→ puntaje {g:.3f}")
+    j = 2
+    x, y = centro(cajas[j])
+    v0 = salto(PERFIL, 0, y)
+    sE = 1 - Phi((x + PERFIL["margen_entrada"] - v0) / PERFIL["sx"])
+    print(f"  entrada en la detección 2: v0 = salto(0, {y:.1f}) = {v0:.1f}; P(un pez nuevo llega a x ≥ {x:.1f}) = "
+          f"{sE:.2e} → se usa p_medio = {PERFIL['p_medio']}; log({max(r2.tasa, .2):.3f} · {max(sE, PERFIL['p_medio'])} / "
+          f"({v0:.1f} · 720)) = {ents[j]:.3f}")
+    xe, ye = 60.0, 360.0
+    v0e = salto(PERFIL, 0, ye)
+    sEe = 1 - Phi((xe + PERFIL["margen_entrada"] - v0e) / PERFIL["sx"])
+    print(f"  comparación: un pez en ({xe:.0f}, {ye:.0f}), junto a la entrada: P = {sEe:.4f}")
+
+    titulo("Lección 11: colas pesadas")
+    for z in (0, 1, 2, 3, 4, 6):
+        nor = -0.5 * z * z - math.log(2.5066)
+        print(f"  desvío {z} σ (σ = 1): normal {nor:.2f}, con colas {log_colas(z, 1.0):.2f}")
+
+    titulo("Lección 11: voraz contra óptima")
+    sub = np.array([[G[[a[0] for a in guardado['antes']].index(p), j] for j in DETS_ASOC] for p in PISTAS_ASOC])
+    print("  submatriz 3 × 3 (pistas 149, 150, 152; detecciones 2, 3, 4):")
+    print(np.where(sub <= VACIO / 2, np.nan, sub).round(2))
+    vz, op = voraz(G), optima(G)
+    ids_p = [a[0] for a in guardado["antes"]]
+    print(f"  voraz:  {[(ids_p[i], j, round(G[i, j], 2)) for i, j in vz.items()]} → suma {sum(G[i, j] for i, j in vz.items()):.2f}")
+    print(f"  óptima: {[(ids_p[i], j, round(G[i, j], 2)) for i, j in op.items()]} → suma {sum(G[i, j] for i, j in op.items()):.2f}")
+
+    titulo("Lección 11: el algoritmo húngaro a mano")
+    C = -np.maximum(np.round(np.where(sub <= VACIO / 2, 0, sub), 2), 0) + 0.0
+    asig, pasos = hungaro_a_mano(C)
+    for nombre, M, lineas in pasos:
+        extra = "" if lineas is None else f"  (filas {sorted(lineas[0])}, columnas {sorted(lineas[1])})"
+        print(f"  {nombre}{extra}")
+        for fila in M:
+            print("     " + "  ".join(f"{x:7.2f}" for x in fila))
+    print(f"  asignación: {[(PISTAS_ASOC[i], DETS_ASOC[j]) for i, j in enumerate(asig)]}; "
+          f"suma de puntajes {sum(-C[i, j] for i, j in enumerate(asig)):.2f}")
+
+    print(f"  e^12.93 = {math.exp(12.93):.0f}: tantas veces más probable «mismo pez» que «otro pez»")
+
+    titulo(f"Lección 11: el cuadro {CUADRO_VORAZ} (ejercicio)")
+    r3 = Rastreador()
+    for k in sorted(m4):
+        antes = [t.id for t in r3.act]
+        _, Gk, _ = r3.paso(k, m4[k])
+        if k == CUADRO_VORAZ:
+            print(f"  pistas {antes}; puntajes:")
+            for i, fila in zip(antes, Gk):
+                print(f"   {i}: " + "  ".join("     —" if g <= VACIO / 2 else f"{g:6.2f}" for g in fila))
+            a, b = voraz(Gk), optima(Gk)
+            print(f"  voraz {a}: suma {sum(Gk[i, j] for i, j in a.items()):.2f}; óptima {b}: suma "
+                  f"{sum(Gk[i, j] for i, j in b.items()):.2f}")
+            break
+
+    titulo("Lección 11: ejercicio del algoritmo húngaro")
+    asig_e, pasos_e = hungaro_a_mano(HUNGARO_EJERCICIO)
+    for nombre, M, lineas in pasos_e:
+        extra = "" if lineas is None else f"  (filas {sorted(lineas[0])}, columnas {sorted(lineas[1])})"
+        print(f"  {nombre}{extra}")
+        for fila in M:
+            print("     " + "  ".join(f"{x:5.0f}" for x in fila))
+    from itertools import permutations
+    costes = {q: sum(HUNGARO_EJERCICIO[i][q[i]] for i in range(3)) for q in permutations(range(3))}
+    print(f"  asignación {asig_e}, coste {costes[asig_e]}; todas: {costes}")
+    print(f"  ejercicio de visibilidad: log(0.995 · 0.98) − log(1 − 0.995 + 0.02 · 0.995) = "
+          f"{math.log(.995 * .98):.4f} − ({math.log(1 - .995 + .02 * .995):.4f}) = "
+          f"{math.log(.995 * .98) - math.log(1 - .995 + .02 * .995):.3f}")
+
+    titulo("Lección 11: ¿cuántas veces importa? (26 videos)")
+    total, difieren, perdidos = 0, 0, 0
+    for nombre, c in dets.items():
+        rr = Rastreador()
+        for k in sorted(c):
+            _, Gk, _ = rr.paso(k, c[k])
+            if Gk.size and (Gk > 0).any():
+                total += 1
+                a, b = voraz(Gk), optima(Gk)
+                if a != b:
+                    difieren += 1
+                    perdidos += len(b) - len(a)
+    print(f"  cuadros con alguna pareja posible: {total}; la voraz elige distinto en {difieren}; "
+          f"enlaces de menos con la voraz: {perdidos}")
+    if figuras:
+        cap = cv2.VideoCapture(str(Path(datos) / VIDEO))
+        cuadros = [recorte(leer_cuadro(cap, CUADRO_ASOC + i)) for i in (-1, 0)]
+        figuras_leccion11(figuras, cuadros, guardado, pistas, cajas, sub, pasos, vz, op, ids_p)
 
 
 # --- Figuras -----------------------------------------------------------------
@@ -2223,6 +2560,79 @@ def figuras_leccion10(carpeta, cuadros, tri, v, info, voto, preds):
     print(f"\nFiguras de la lección 10 guardadas en {carpeta}")
 
 
+def figuras_leccion11(carpeta, cuadros, guardado, pistas, cajas, sub, pasos, vz, op, ids_p):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Ellipse, Rectangle
+    estilo(plt)
+    carpeta = Path(carpeta)
+    ROJO, VERDE = "#b83a25", "#1f7a4d"
+    col_p = {149: ACENTO, 150: ORO, 152: VERDE}
+    comp = np.minimum.reduce([cv2.cvtColor(c, cv2.COLOR_BGR2GRAY) for c in cuadros])
+    a_img = lambda x, y: (x / FX, y / FY)
+
+    # 1) Voraz contra óptima en el cuadro 355
+    fig, axs = plt.subplots(2, 1, figsize=(9.5, 7.6))
+    for ax, asig, titulo_ in ((axs[0], vz, "voraz"), (axs[1], op, "óptima (algoritmo húngaro)")):
+        ax.imshow(comp, cmap="gray", vmin=0, vmax=255)
+        for j in DETS_ASOC:
+            b = cajas[j]
+            x0, y0 = a_img(b[0], b[1])
+            x1, y1 = a_img(b[2], b[3])
+            ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, ec=TINTA, lw=1.4, ls="--"))
+            lugar = {2: (x0 + 2, y0 - 8, "left"), 3: (x0 + 2, y1 + 24, "left"), 4: (x1 + 6, (y0 + y1) / 2 + 30, "left")}[j]
+            ax.text(lugar[0], lugar[1], f"det. {j}", fontsize=9.5, color=TINTA, ha=lugar[2],
+                    bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
+        for pid in PISTAS_ASOC:
+            t = pistas[pid]
+            x, y = centro(t.b)
+            pr = prediccion(PERFIL, x, y, 1 + t.perdida, t.rx, t.ry)
+            c = col_p[pid]
+            ax.plot(*a_img(x, y), "o", ms=8, color=c, mec="white", mew=1.3)
+            ax.text(*a_img(x - 10, y - 30), f"pista {pid}", color=c, fontsize=10, fontweight="bold", ha="center",
+                    bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
+            ax.add_patch(Ellipse(a_img(x + pr[0], y + pr[1]), 4 * pr[2] / FX, 4 * pr[3] / FY, fill=False, ec=c, lw=1.6))
+        suma = 0.0
+        for i, j in asig.items():
+            pid = ids_p[i]
+            if pid not in PISTAS_ASOC:
+                continue
+            g = guardado["G"][i, j]
+            suma += g
+            p0 = a_img(*centro(pistas[pid].b))
+            p1 = a_img(*centro(cajas[j]))
+            ax.annotate("", xy=p1, xytext=p0, arrowprops=dict(arrowstyle="-|>", color=col_p[pid], lw=2.2))
+            ax.text((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2 - 8, f"{g:.2f}", color=col_p[pid], fontsize=10,
+                    ha="center", bbox=dict(boxstyle="round,pad=0.2", fc="white", ec=col_p[pid], lw=0.8))
+        sin = [pid for pid in PISTAS_ASOC if pid not in {ids_p[i] for i in asig}]
+        ax.set_title(f"{titulo_}: suma {suma:.2f}" + (f"; la pista {sin[0]} se queda sin pareja" if sin else ""),
+                     fontsize=10.5, color=TINTA)
+        ax.set_xlim(560, comp.shape[1] + 90)                 # la predicción de la pista 152 cae fuera
+        ax.set_ylim(comp.shape[0] - 40, 455)
+        ax.set_xticks([])
+        ax.set_yticks([])
+    fig.tight_layout()
+    fig.savefig(carpeta / "asociacion-355.png", bbox_inches="tight")
+    plt.close(fig)
+
+    # 2) Colas pesadas
+    z = np.linspace(0, 7, 300)
+    fig, ax = plt.subplots(figsize=(7, 3.8))
+    ax.plot(z, -0.5 * z * z - np.log(2.5066), color=SUAVE, lw=2, ls="--", label="normal")
+    ax.plot(z, [log_colas(q, 1.0) for q in z], color=ACENTO, lw=2.4, label="con colas: 95 % σ + 5 % 3σ")
+    ax.set_xlabel("desvío respecto a la predicción (en σ)")
+    ax.set_ylabel("log-densidad")
+    ax.set_ylim(-26, 0.5)
+    ax.axvline(5, color=ROJO, lw=1, ls=":")
+    ax.text(5.08, -24.5, "puerta: 5 σ", color=ROJO, fontsize=9.5)
+    ax.legend(frameon=False, fontsize=9.5, loc="lower left")
+    fig.tight_layout()
+    fig.savefig(carpeta / "colas-pesadas.png")
+    plt.close(fig)
+    print(f"\nFiguras de la lección 11 guardadas en {carpeta}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", default=os.environ.get("FCDATAZJU", "FCDataZJU"),
@@ -2246,7 +2656,8 @@ def main():
     leccion7(args.datos, d2, d3, d5, args.figuras)
     leccion8(args.datos, d2, args.figuras)
     leccion9(args.datos, d2, args.figuras, args.web)
-    leccion10(args.datos, args.figuras)
+    d10 = leccion10(args.datos, args.figuras)
+    leccion11(args.datos, d10, args.figuras)
 
 
 if __name__ == "__main__":

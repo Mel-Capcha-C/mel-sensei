@@ -1,7 +1,7 @@
 # Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
 
 - **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
-- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 10 escritas (2026-12-02).
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; lecciones 1 a 11 escritas (2026-12-02).
 - **Fuentes:** el contador de peces de Mel, repositorio público
   <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
   `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
@@ -94,7 +94,7 @@ Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 | 9 | `09-persistencia.mdx` | Barrido de niveles: nacimiento y fusión de **cimas**, `razon` y `cima_min` (persistencia topológica); reparto por **crecimiento de regiones**; por qué no `cv2.watershed` (el defecto del prototipo). Animación Manim del «agua que baja» | `cimas_completo`, `repartir` | escrita (falta revisión de Mel) |
 | **Parte 4** | **Del cuadro al video: seguir y contar** | | | |
 | 10 | `10-movimiento.mdx` | Modelo de movimiento: salto polinomial en (x, y), residuo **AR(1)**, incertidumbre que crece con los pasos; ajuste por **mínimos cuadrados** (calibración) y votación de desplazamientos (calibración automática) | `_prediccion`, `perfil.salto`, `calibracion`, `autocalibracion` | escrita (falta revisión de Mel) |
-| 11 | `11-asociacion.mdx` | **Razón de verosimilitudes** «mismo pez» vs «salió uno y entró otro»; colas pesadas (mezcla de gaussianas); **algoritmo húngaro** con un ejemplo 3×3 a mano | `_puntaje`, `paso` | pendiente |
+| 11 | `11-asociacion.mdx` | **Razón de verosimilitudes** «mismo pez» vs «salió uno y entró otro»; colas pesadas (mezcla de gaussianas); **algoritmo húngaro** con un ejemplo 3×3 a mano | `_puntaje`, `paso` | escrita (falta revisión de Mel) |
 | 12 | `12-conteo.mdx` | Pistas nuevas, perdidas y terminadas; confirmación con ≥ 2 vistas; **recuperación de oclusiones**; métricas (error total, error medio por video, compensación) y validación honesta (sobreajuste a FCDataZJU) | `motor`, `oclusiones`, README «Resultados y límites» | pendiente |
 | 13 | `13-practica.mdx` | Práctica: el contador didáctico completo en Python + OpenCV sobre un video de FCDataZJU; comparar con el conteo real; ajustar un parámetro y ver qué cambia | — | pendiente |
 
@@ -109,7 +109,7 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
 - `MorphGrid`: matriz 8×8 editable con erosión / dilatación / apertura paso a paso (lección 5).
 - `PersistenceDemo`: el nivel baja y las cimas nacen y se funden (lección 9, **hecho**).
 - Manim: portada del curso; la mediana temporal de un píxel (2, **hecha**); el barrido de niveles (9, **hecha**);
-  predicción + asociación húngara en tres cuadros (11).
+  predicción + asociación húngara (11, **hecha**: `Asociacion`, 54 s).
 
 ## Pendientes y notas para la próxima sesión
 
@@ -179,6 +179,13 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
   guardados. Ejemplo: el pez lento de m4, cuadros 403–405 (residuo −60.2; con memoria el error del
   siguiente salto baja de −59.6 a −8.6). `Estaticos` guarda ya las celdas reducidas (más rápido; las
   salidas de las lecciones 1 a 9 no cambian).
-- Siguiente: lección 11 (razón de verosimilitudes, colas pesadas, algoritmo húngaro 3×3 a mano; animación
-  Manim de predicción + asociación en tres cuadros).
+- **Lección 11 escrita** (2026-12-02). `Rastreador` de `escena.py` = `tracking.py` del contador (mismos ids
+  cuadro a cuadro en m4, m21 y m10; m4: 205 pistas, 198 confirmadas, y el contador da 198 + 0 recuperadas).
+  Ejemplo: cuadro 355 de m4, pistas 149/150/152 con detecciones 2/3/4: voraz 25.12 (la 152 sin pareja),
+  óptima 28.55; su 3 × 3 necesita un ajuste (1.81) en el húngaro a mano (`hungaro_a_mano`). Ejercicio con
+  el cuadro 223 (voraz 13.40 frente a 18.96). En los 26 videos: 7468 cuadros con parejas posibles, la voraz
+  difiere en 305 y enlaza 112 menos. Animación `Asociacion` (54 s; datos copiados de la salida de
+  `escena.py`). `escena.py` completo tarda ~1.5 min con 4 núcleos.
+- Siguiente: lección 12 (pistas nuevas/perdidas/terminadas, confirmación con ≥ 2 vistas, recuperación de
+  oclusiones, métricas y validación honesta: `motor`, `oclusiones`, README «Resultados y límites»).
 - Cuando exista la etiqueta `v2.0.0` del contador, cambiar los enlaces de `vivo-camara` a `v2.0.0`.

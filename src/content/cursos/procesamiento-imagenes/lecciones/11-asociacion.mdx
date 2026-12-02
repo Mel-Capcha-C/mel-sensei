@@ -1,0 +1,439 @@
+---
+title: "Asociación: qué detección es qué pez"
+course: procesamiento-imagenes
+order: 11
+duration: 50
+description: "Cada pista predice dónde estará su pez; cada detección puede ser ese pez o uno nuevo. Una razón de verosimilitudes puntúa cada pareja y el algoritmo húngaro elige el conjunto de parejas con la mayor suma."
+objectives:
+  - Plantear la asociación como una comparación entre dos hipótesis, «mismo pez» y «uno salió y otro entró».
+  - Calcular y leer los términos del puntaje del contador (visibilidad, posición, talla y entrada).
+  - Explicar por qué se usan colas pesadas y una puerta.
+  - Resolver a mano una asignación 3 × 3 con el algoritmo húngaro y explicar por qué la elección voraz falla.
+prerequisites:
+  - "Lección 10: el modelo de movimiento"
+  - "Logaritmos; la distribución normal"
+slides: procesamiento-imagenes/asociacion
+video:
+  src: videos/Asociacion.mp4
+  poster: videos/Asociacion.jpg
+  title: "Voraz contra óptima"
+  caption: "Cuadro 355 de m4: cada pista predice su salto, y la elección voraz deja a la pista 152 sin pareja (suma 25.12). El algoritmo húngaro resta filas y columnas hasta encontrar la asignación óptima (suma 28.55)."
+materials:
+  - title: escena.py
+    file: escena.py
+    description: "Calcula todos los números y figuras del curso. Necesita FCDataZJU: «python escena.py --datos ruta/a/FCDataZJU». La lección 11 sigue los 26 videos de lubina con el rastreador del contador."
+  - title: animaciones_manim.py
+    file: animaciones_manim.py
+    description: "La animación de esta lección (escena Asociacion), con Manim: «manim -qh animaciones_manim.py Asociacion»."
+updated: 2026-12-02
+---
+
+## Pistas y detecciones
+
+El contador guarda una **pista** por cada pez que está siguiendo: su última caja, el residuo de su último
+salto (la memoria de la lección 10) y cuántos cuadros lleva sin verse. En cada cuadro llegan
+**detecciones** nuevas, y hay que decidir, para cada una:
+
+- ¿es el pez de alguna pista, que ha avanzado un salto?
+- ¿o es un pez **nuevo**, que acaba de entrar?
+
+Y, para cada pista, si su pez sigue a la vista o ya salió del canal.
+
+El ejemplo de esta lección es el **cuadro 355 de m4**. A la salida del canal se amontonan tres peces. En
+el cuadro 354 hay tres pistas cerca, la 149, la 150 y la 152, y en el 355 llegan tres detecciones (la 2, la
+3 y la 4) donde deberían caer.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/asociacion-355.png"
+  alt="Dos paneles con la misma escena de m4: a la izquierda las pistas 149 (azul), 150 (dorada) y 152 (verde) del cuadro 354, cada una con la elipse de su predicción a la derecha; a la derecha tres cajas discontinuas, las detecciones 2, 3 y 4 del cuadro 355. Arriba, la elección voraz: flechas de 149 a la detección 2 (12.93) y de 150 a la 4 (12.19); la pista 152 se queda sin pareja. Abajo, la elección óptima: 149 a la 3 (10.19), 150 a la 2 (10.38) y 152 a la 4 (7.98)."
+  caption="El cuadro 355 de m4 sobre el 354: las pistas, sus predicciones (elipses de 2 σ) y las detecciones nuevas. Arriba, la elección voraz deja a un pez sin pareja; abajo, la óptima los enlaza a los tres. Calculado a partir de cuadros de FCDataZJU (Zhou, 2022), CC BY 4.0."
+/>
+
+Para cada pareja pista–detección, el contador calcula un **puntaje**. Después elige el conjunto de parejas
+con el puntaje total más alto. Las dos partes de la lección son el puntaje y esa elección.
+
+## Dos hipótesis
+
+Ante una pista y una detección caben dos explicaciones:
+
+- **Mismo pez:** el pez de la pista avanzó y es esta detección.
+- **Salió uno y entró otro:** el pez de la pista no está (salió o no se detectó) y la detección es un pez
+  nuevo.
+
+El puntaje es el **logaritmo de la razón de verosimilitudes** de las dos:
+
+$$
+s = \log \frac{P(\text{detección} \mid \text{mismo pez})}{P(\text{detección} \mid \text{otro pez})}
+$$
+
+Si $s > 0$, «mismo pez» explica mejor la detección; si $s < 0$, la explica mejor un pez nuevo. Con
+logaritmos, los factores independientes se **suman**, y el contador suma cuatro términos:
+
+$$
+s = s_{\text{vis}} + \ell_x + \ell_y + \ell_{\text{talla}} - \ell_{\text{entrada}}
+$$
+
+### Visibilidad
+
+¿Sigue el pez dentro del canal? Con la predicción de la lección 10 ($\Delta x \pm \sigma$), la probabilidad
+de que su centro no haya pasado el borde derecho (1280, más un margen de 40 píxeles) es
+
+$$
+p_v = \Phi\!\left(\frac{1280 + 40 - x - \Delta x}{\sigma}\right)
+$$
+
+donde $\Phi$ es la función de distribución de la normal; el contador la limita entre 0.01 y 0.995. Con $p_{\text{perd}} = 0.02$ (la probabilidad de que
+un pez visible no se detecte), el término de visibilidad es
+
+$$
+\begin{aligned}
+s_{\text{vis}} = {}&\log\big[p_v (1 - p_{\text{perd}})\big] \\
+&- \log\big[1 - p_v + p_{\text{perd}}\, p_v\big]
+\end{aligned}
+$$
+
+Arriba, la probabilidad de que el pez siga a la vista **y** se detecte. Abajo, la de que no deje
+detección: que haya salido ($1 - p_v$) o que no se haya detectado ($p_{\text{perd}}\, p_v$).
+
+### Posición
+
+¿Cae la detección donde se predijo? Con los desvíos $\delta_x$ y $\delta_y$ entre el salto medido y el
+previsto, $\ell_x$ y $\ell_y$ son la log-densidad de esos desvíos con la $\sigma$ de la predicción.
+No es una normal pura: lo explica el apartado de las colas pesadas.
+
+### Talla
+
+¿Tiene la caja nueva el tamaño de la anterior? El término compara el cambio del logaritmo del ancho (y del
+alto) con lo que cambia un mismo pez entre cuadros (`slw` = 0.158, `slh` = 0.221), frente a lo que
+diferiría de un pez cualquiera de la población. Solo se usa si ninguna de las dos cajas está cortada
+por el borde: una caja cortada no mide al pez entero.
+
+### Entrada
+
+¿Cuán probable es que en ese lugar **aparezca un pez nuevo**? Los peces nuevos entran por la izquierda y
+en su primer cuadro llegan a lo sumo hasta su primer salto, $v_0 = \text{salto}(0, y)$. La densidad de
+peces nuevos en una caja con centro en $(x, y)$ es
+
+$$
+e = \frac{\text{tasa} \cdot \max\big(1 - \Phi(\tfrac{x + 30 - v_0}{\sigma_x}),\; 0.004\big)}{v_0 \cdot 720}
+$$
+
+donde **tasa** es el número de peces nuevos por cuadro (una media móvil) y 0.004 (`p_medio`) es un piso
+para los peces que aparecen lejos de la entrada, por ejemplo al separarse de un grupo. Junto a la entrada,
+un pez nuevo es lo normal; a la salida, casi imposible. Por eso el término de entrada **resta**: una
+detección donde no pueden aparecer peces nuevos tiene que ser de alguna pista.
+
+### Un puntaje desglosado
+
+La pista 149 está en $(631.6, 612.1)$ y su predicción es $\Delta x = 470.2 \pm 26.7$,
+$\Delta y = -4.6 \pm 10.8$ (con su memoria, $r_x = -55.5$). Tiene dos candidatas:
+
+| Término | Detección 2 | Detección 3 |
+|---|---|---|
+| desvío en $x$, en $y$ | 61.7, −7.0 | 14.8, 4.6 |
+| $s_{\text{vis}}$ | 3.668 | 3.668 |
+| $\ell_x$ | −6.751 | −4.390 |
+| $\ell_y$ | −3.536 | −3.419 |
+| $\ell_{\text{talla}}$ | 2.032 | −3.179 |
+| $-\ell_{\text{entrada}}$ | 17.515 | 17.509 |
+| **puntaje** | **12.928** | **10.189** |
+
+<Ayuda>Salida de escena.py, «el cuadro 355 de m4». Por ejemplo, 3.668 − 6.751 − 3.536 + 2.032 + 17.515 = 12.928.</Ayuda>
+
+- $s_{\text{vis}} = 3.668$: el pez está lejos de la salida ($p_v = 0.995$, el tope).
+- La **posición** prefiere la detección 3: cae a 14.8 píxeles de lo previsto, y la 2 a 61.7.
+- Pero la **talla** prefiere la 2: su caja se parece más a la de la pista.
+- La **entrada** pesa mucho y casi igual en las dos: en $x \approx 1100$, un pez nuevo es
+  casi imposible ($e$ usa el piso 0.004), y $\ell_{\text{entrada}} = -17.5$ <Ayuda>v₀ = salto(0, 600.5) = 395.8; la probabilidad de que un pez nuevo llegue a x ≥ 1163.5 es 0, así que se usa 0.004: log(1.761 · 0.004 / (395.8 · 720)) = −17.515.</Ayuda>.
+
+Un puntaje de 12.93 significa que «mismo pez» es unas $e^{12.93} \approx 412\,000$ veces más probable que
+«otro pez». Por sí sola, la pista 149 elegiría la detección 2. Pero no está sola.
+
+## Colas pesadas y puerta
+
+Si los desvíos fueran normales, un error de $6\sigma$ costaría casi 19 unidades de log-densidad: bastaría
+una caja mal medida (un pez que se separa de su grupo en un cuadro y no en el siguiente) para descartar la
+pareja correcta. El contador usa una **mezcla**: un 95 % de normal con desviación $\sigma$ y un 5 % con
+$3\sigma$:
+
+$$
+\begin{aligned}
+\ell(\delta) = \log\Big[\,&0.95\, \mathcal{N}(\delta; \sigma) \\
+&+ 0.05\, \mathcal{N}(\delta; 3\sigma)\Big]
+\end{aligned}
+$$
+
+<Figure
+  src="procesamiento-imagenes/imagenes/colas-pesadas.png"
+  alt="Log-densidad frente al desvío en sigmas, de 0 a 7. La normal (discontinua) cae como una parábola hasta −25; la curva con colas (azul) coincide con ella hasta 2 σ y luego baja muy despacio, hasta −7.7 en 7 σ. Una línea roja punteada marca la puerta en 5 σ."
+  caption="Log-densidad de un desvío con una normal y con la mezcla de colas pesadas del contador (σ = 1)."
+/>
+
+| Desvío | Normal | Con colas |
+|---|---|---|
+| 0 | −0.92 | −0.95 |
+| 2 σ | −2.92 | −2.87 |
+| 4 σ | −8.92 | −5.86 |
+| 6 σ | −18.92 | −7.01 |
+
+<Ayuda>Con σ = 1. Normal: −δ²/2 − log(2.5066). Con colas: el log de 0.95·N(δ; 1) + 0.05·N(δ; 3).</Ayuda>
+
+Cerca de la predicción las dos son iguales; lejos, la mezcla castiga mucho menos. A cambio, hace falta
+una **puerta**: si el desvío pasa de $5\sigma$ en $x$ o de $6\sigma$ en $y$, la pareja es imposible y su
+puntaje no se calcula (las rayas de las matrices de abajo). La puerta también ahorra trabajo: la mayoría de
+las parejas de un cuadro quedan fuera.
+
+## Elegir las parejas
+
+En el cuadro 355, los puntajes de las tres pistas con las tres detecciones son
+<Ayuda>Las otras pistas del cuadro (147 y 151) y las otras detecciones (0 y 1, a la entrada) no cambian la elección: la 147 no tiene ninguna pareja posible y la 151 solo tiene puntajes por debajo de 1.</Ayuda>:
+
+$$
+\begin{array}{c|ccc}
+ & \text{det. } 2 & \text{det. } 3 & \text{det. } 4 \\ \hline
+149 & 12.93 & 10.19 & \text{—} \\
+150 & 10.38 & 2.93 & 12.19 \\
+152 & 0.07 & \text{—} & 7.98
+\end{array}
+$$
+
+Una pista solo puede quedarse con una detección, y una detección con una pista. ¿Qué parejas elegir?
+
+**La elección voraz** toma la mejor pareja, luego la mejor de las que quedan, y así: 149 → 2 (12.93), luego
+150 → 4 (12.19). A la pista 152 solo le queda la detección 3, que está fuera de su puerta. Suma
+**25.12**, y la 152 se queda sin pareja: el contador la creería perdida y, en el cuadro siguiente, tal vez
+contaría un pez de más.
+
+**La elección óptima** maximiza la **suma** de los puntajes: 149 → 3 (10.19), 150 → 2 (10.38) y 152 → 4
+(7.98). Suma **28.55**, y los tres peces siguen enlazados. Ninguna pareja es la mejor de su fila, pero el
+conjunto sí es el mejor.
+
+Con tres pistas se podrían probar las 6 formas de emparejar. Pero un cuadro de m21 tiene decenas de pistas
+y detecciones, y las formas crecen como $n!$. Hace falta un método que encuentre el óptimo sin probarlas
+todas: el **algoritmo húngaro** (Kuhn, 1955).
+
+## El algoritmo húngaro a mano
+
+El algoritmo **minimiza** un coste. El contador usa como coste el puntaje cambiado de signo, y las parejas
+imposibles o negativas valen 0 (no aportan nada):
+
+$$
+C = -\max(s, 0)
+$$
+
+$$
+\begin{bmatrix}
+-12.93 & -10.19 & 0 \\
+-10.38 & -2.93 & -12.19 \\
+-0.07 & 0 & -7.98
+\end{bmatrix}
+$$
+
+Se basa en una idea: **restar el mismo número a toda una fila (o columna) no cambia qué asignación es la
+óptima**, porque cualquier asignación usa exactamente un elemento de cada fila. Se resta hasta que aparecen
+ceros suficientes para elegir una asignación entera de ceros, que entonces es óptima.
+
+**1. Restar el mínimo de cada fila** (−12.93, −12.19 y −7.98):
+
+$$
+\begin{bmatrix}
+0 & 2.74 & 12.93 \\
+1.81 & 9.26 & 0 \\
+7.91 & 7.98 & 0
+\end{bmatrix}
+$$
+
+**2. Restar el mínimo de cada columna** (0, 2.74 y 0):
+
+$$
+\begin{bmatrix}
+0 & 0 & 12.93 \\
+1.81 & 6.52 & 0 \\
+7.91 & 5.24 & 0
+\end{bmatrix}
+$$
+
+**3. Tapar los ceros con el menor número de líneas** (filas o columnas). Aquí bastan **2**: la fila de la
+149 y la columna de la detección 4. Con menos líneas que filas (3), todavía no hay una asignación de
+ceros: las pistas 150 y 152 solo tienen ceros en la misma columna.
+
+**4. Ajustar.** El menor valor **sin tapar** es 1.81. Se resta a todos los valores sin tapar y se suma a
+los tapados dos veces (la intersección de las líneas):
+
+$$
+\begin{bmatrix}
+0 & 0 & 14.74 \\
+0 & 4.71 & 0 \\
+6.10 & 3.43 & 0
+\end{bmatrix}
+$$
+
+<Ayuda>Equivale a restar 1.81 a las filas no tapadas (150 y 152) y sumarlo a la columna tapada (det. 4): solo son restas de filas y columnas enteras, que no cambian la asignación óptima.</Ayuda>
+
+**5. Tapar de nuevo:** ahora hacen falta **3** líneas, tantas como filas. Hay una asignación de ceros, y se
+encuentra empezando por la fila con un solo cero: la 152 solo puede ir a la detección 4; entonces la 150 va
+a la 2, y la 149 a la 3.
+
+$$
+149 \to 3, \qquad 150 \to 2, \qquad 152 \to 4
+$$
+
+con una suma de puntajes de $10.19 + 10.38 + 7.98 = 28.55$, la misma que encontró el contador.
+
+<Callout type="nota" title="En el contador">
+El contador no hace estos pasos a mano: llama a `scipy.optimize.linear_sum_assignment`, que resuelve el
+mismo problema en tiempo polinómico. Después descarta las parejas con puntaje $\le 0$, que el algoritmo
+pudo elegir solo porque no había nada mejor. Ver `paso` en
+[`tracking.py`](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/blob/vivo-camara/fishcounter/core/tracking.py).
+</Callout>
+
+## Después de emparejar
+
+Con las parejas elegidas, cada cosa sigue su camino:
+
+- **Pista con pareja:** se mueve a la detección. Si no se había perdido, guarda el residuo de este salto
+  (limitado a $\pm 3\sigma$) para la memoria del siguiente.
+- **Pista sin pareja:** si lleva menos de un cuadro perdida y su pez debería seguir a la vista
+  ($p_v > 0.3$), se la espera un cuadro más, con la predicción de dos pasos de la lección 10. Si no, se
+  cierra.
+- **Detección sin pareja:** empieza una pista nueva.
+- **La tasa** de peces nuevos se actualiza: $0.7 \cdot \text{tasa} + 0.3 \cdot \max(\text{nuevos}, q / 2.8)$,
+  donde $q$ es el número de detecciones del cuadro y 2.8 las veces que se ve un pez.
+
+En todo m4, el rastreador abre **205 pistas**, y **198** de ellas se ven en dos cuadros o más
+<Ayuda>Rastreador de escena.py sobre las detecciones de m4; da las mismas pistas que el del contador, cuadro a cuadro.</Ayuda>:
+es el conteo de 198 de 200 peces de la lección 9. La lección 12 explica por qué el contador cuenta las
+pistas de dos vistas o más, y cómo recupera algunas de las que se pierden.
+
+¿Importa de verdad la elección óptima? En los 26 videos de lubina hay **7468 cuadros** con alguna pareja
+posible. En **305** (un 4 %), la elección voraz habría sido distinta, con **112 enlaces menos**: 112 veces en
+que una pista se habría quedado sin su pez.
+
+## En código
+
+```python title="asociacion.py"
+import numpy as np
+from scipy.optimize import linear_sum_assignment
+
+def log_colas(d, s):
+    """Log-densidad: 95 % normal de desviación s y 5 % de desviación 3s."""
+    g = lambda q: np.exp(-0.5 * (d / q) ** 2) / (q * np.sqrt(2 * np.pi))
+    return np.log(0.95 * g(s) + 0.05 * g(3 * s))
+
+def asociar(G):
+    """G[i, j]: puntaje de la pista i con la detección j (−1e6 = imposible).
+    Devuelve {pista: detección} con la mayor suma de puntajes positivos."""
+    filas, cols = linear_sum_assignment(-np.maximum(G, 0))
+    return {i: j for i, j in zip(filas, cols) if G[i, j] > 0}
+
+G = np.array([[12.93, 10.19, -1e6],
+              [10.38,  2.93, 12.19],
+              [ 0.07, -1e6,   7.98]])
+print(asociar(G))       # {0: 1, 1: 0, 2: 2}: 149 → 3, 150 → 2, 152 → 4
+```
+
+`escena.py` incluye el rastreador completo (`Rastreador`, con el puntaje desglosado) y una versión del
+algoritmo húngaro paso a paso para matrices pequeñas (`hungaro_a_mano`).
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="El puntaje de una pista con una detección es −1.16. ¿Qué hace el contador si el algoritmo húngaro elige esa pareja?"
+  options={[
+    'La acepta: el algoritmo húngaro siempre tiene razón',
+    'La descarta: con un puntaje negativo es más probable que la detección sea un pez nuevo',
+    'Le suma 1.16 para que sea positiva',
+    'Repite el algoritmo sin esa fila',
+  ]}
+  answer={1}
+  explanation="Un puntaje negativo significa que «otro pez» explica mejor la detección. El algoritmo pudo elegirla solo porque no había nada mejor; el contador la descarta y la detección empieza una pista nueva."
+/>
+
+<Quiz
+  question="¿Por qué el contador usa una mezcla con colas pesadas en lugar de una normal para el desvío?"
+  options={[
+    'Porque es más rápida de calcular',
+    'Para que un desvío grande, como una caja mal medida, no descarte por sí solo la pareja correcta',
+    'Porque los peces se mueven al azar',
+    'Para que la puerta no haga falta',
+  ]}
+  answer={1}
+  explanation="Con una normal, un desvío de 6σ cuesta −18.9; con la mezcla, −7.0. Un error de medida raro no basta para romper una pista. A cambio, la puerta descarta lo que de verdad es imposible."
+/>
+
+<Quiz
+  question="En el cuadro 355, ¿por qué la elección voraz es peor que la del algoritmo húngaro?"
+  options={[
+    'Porque usa otros puntajes',
+    'Porque elige primero la mejor pareja (149 → 2) y eso deja a la pista 152 sin ninguna detección posible',
+    'Porque no puede elegir puntajes negativos',
+    'No es peor: las dos dan la misma suma',
+  ]}
+  answer={1}
+  explanation="La voraz suma 25.12 y pierde a la pista 152. El algoritmo húngaro renuncia a la mejor pareja suelta y consigue 28.55 con los tres peces enlazados."
+/>
+
+### Ejercicios
+
+**Ejercicio 1.** Calcula el término de visibilidad $s_{\text{vis}}$ de una pista con $p_v = 0.995$ y
+$p_{\text{perd}} = 0.02$.
+
+<details>
+<summary>Mostrar solución</summary>
+
+$$
+\begin{aligned}
+s_{\text{vis}} &= \log(0.995 \cdot 0.98) \\
+&\quad - \log(1 - 0.995 + 0.02 \cdot 0.995) \\
+&= -0.0252 - (-3.6929) \\
+&= 3.668
+\end{aligned}
+$$
+
+Es el valor de las pistas del cuadro 355, lejos de la salida.
+</details>
+
+**Ejercicio 2.** Resuelve con el algoritmo húngaro esta matriz de **costes** (se minimiza) y comprueba que
+ninguna otra asignación cuesta menos:
+
+$$
+C = \begin{bmatrix} 4 & 1 & 3 \\ 2 & 0 & 5 \\ 3 & 2 & 2 \end{bmatrix}
+$$
+
+<details>
+<summary>Mostrar solución</summary>
+
+1. Mínimos de las filas, 1, 0 y 2: $\begin{bmatrix} 3 & 0 & 2 \\ 2 & 0 & 5 \\ 1 & 0 & 0 \end{bmatrix}$
+2. Mínimos de las columnas, 1, 0 y 0: $\begin{bmatrix} 2 & 0 & 2 \\ 1 & 0 & 5 \\ 0 & 0 & 0 \end{bmatrix}$
+3. Bastan 2 líneas (la fila 3 y la columna 2): hay que ajustar.
+4. El menor valor libre es 1: $\begin{bmatrix} 1 & 0 & 1 \\ 0 & 0 & 4 \\ 0 & 1 & 0 \end{bmatrix}$
+5. Ahora hacen falta 3 líneas. La fila 1 solo tiene un cero, en la columna 2; la fila 2 toma la columna 1 y
+   la fila 3, la columna 3.
+
+Asignación: fila 1 → columna 2, fila 2 → columna 1, fila 3 → columna 3, con coste $1 + 2 + 2 = 5$. Las
+otras cinco asignaciones cuestan 6, 11, 9, 7 y 6.
+</details>
+
+**Ejercicio 3.** En el cuadro 223 de m4 entran dos peces juntos, arriba a la izquierda. Las pistas 5 y 6
+tienen estos puntajes con las detecciones 0 y 1:
+
+$$
+\begin{array}{c|cc}
+ & \text{det. } 0 & \text{det. } 1 \\ \hline
+5 & 8.47 & 7.64 \\
+6 & 6.39 & -1.16
+\end{array}
+$$
+
+¿Qué parejas elige la elección voraz y cuáles el algoritmo húngaro? ¿Qué le pasa a la pista 6 en cada caso?
+
+<details>
+<summary>Mostrar solución</summary>
+
+- **Voraz:** 5 → 0 (8.47). A la pista 6 solo le queda la detección 1, con −1.16: se descarta. Suma 8.47, y
+  la pista 6 queda perdida mientras la detección 1 abre una pista nueva.
+- **Húngaro:** 5 → 1 (7.64) y 6 → 0 (6.39). Suma 14.03 y los dos peces siguen enlazados.
+
+(En el cuadro hay una tercera pareja, 7 → 4 con 4.93, que las dos elecciones comparten: sumas totales
+13.40 y 18.96.)
+</details>
