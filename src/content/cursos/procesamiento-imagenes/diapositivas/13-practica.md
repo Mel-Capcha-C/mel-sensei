@@ -87,4 +87,4 @@ Anotar la predicción antes de ejecutar cada reto. No hay una única respuesta.
 - En otro canal, hay que volver a medir
 
 Note:
-Fin del curso. El contador funciona en un canal con fondo claro y cámara fija; esa es su ventaja y su límite.
+El contador funciona en un canal con fondo claro y cámara fija; esa es su ventaja y su límite. La lección 14 lo resume en una figura.

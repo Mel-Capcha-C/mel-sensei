@@ -1,0 +1,241 @@
+---
+title: "Resumen: el algoritmo en una figura"
+course: procesamiento-imagenes
+order: 14
+duration: 30
+description: "El contador completo en un diagrama de flujo listo para un artículo, con lo que hace cada etapa, la tabla de parámetros, sus supuestos y sus resultados en FCDataZJU."
+objectives:
+  - Describir el contador como una secuencia de cinco etapas y decir qué entra y qué sale de cada una.
+  - Seguir un video real por el diagrama, de las manchas al conteo final.
+  - Localizar cualquier parámetro del perfil y la lección que lo explica.
+  - Enunciar los supuestos del método y sus resultados con su limitación de validación.
+prerequisites:
+  - "Lecciones 1 a 13 (o al menos haberlas hojeado)"
+slides: procesamiento-imagenes/resumen
+materials:
+  - title: diagrama_algoritmo.pdf
+    file: diagrama_algoritmo.pdf
+    description: "El diagrama en español, vectorial, listo para imprimir o insertar en un documento."
+  - title: diagrama_algoritmo_en.pdf
+    file: diagrama_algoritmo_en.pdf
+    description: "El mismo diagrama en inglés, para un artículo: «\\includegraphics[width=\\textwidth]{diagrama_algoritmo_en.pdf}»."
+  - title: diagrama_algoritmo.tex
+    file: diagrama_algoritmo.tex
+    description: "Fuente TikZ de las dos versiones. «pdflatex diagrama_algoritmo.tex» (español); la cabecera tiene la orden para el inglés."
+updated: 2026-12-03
+---
+
+## El algoritmo en una figura
+
+Trece lecciones han construido el contador pieza a pieza. Esta lo junta en una sola figura, la que iría en
+la sección de métodos de un artículo, y en unas pocas tablas para consultar.
+
+<Figure
+  src="procesamiento-imagenes/imagenes/diagrama-algoritmo.png"
+  alt="Diagrama de flujo en dos columnas. Columna izquierda: video, fondo (una vez por video), cuadro k y tres grupos coloreados: (a) preprocesamiento (ROI, campo plano, gaussiana), (b) segmentación (umbral g < 146, apertura, componentes conexos con área ≥ 350 y sin objetos estáticos) y (c) separación de peces juntos (rombo «¿solidez > 0.94?»: sí lleva a «un pez»; no lleva a rellenar huecos, distancia media, persistencia de cimas y el rombo «¿≥ 2 cimas?», cuyo sí lleva a repartir píxeles por niveles). Todo desemboca en «detecciones». Columna derecha: (d) seguimiento (predicción, puntaje con la razón de verosimilitudes, asignación con el algoritmo húngaro, actualizar pistas), un rombo «¿más cuadros?» cuyo sí vuelve a «cuadro k», y (e) conteo (pistas con 2 vistas o más más pistas ocultas recuperadas) hasta «número de peces N». Abajo a la derecha, con borde discontinuo, el perfil y la calibración fuera de línea que lo actualiza."
+  caption="Diagrama de flujo del contador de peces sin IA. Los parámetros son los del perfil de lubina del canal de FCDataZJU. Descargable en PDF vectorial, en español y en inglés."
+/>
+
+El diagrama tiene dos columnas porque el contador hace dos trabajos distintos:
+
+- **A la izquierda, cada cuadro por separado** (etapas a, b y c): de la imagen a una lista de
+  **detecciones**, una caja por pez. No mira otros cuadros, salvo para reconocer objetos estáticos.
+- **A la derecha, el video como un todo** (etapas d y e): une las detecciones de cuadros seguidos en
+  **pistas** y, al terminar, cuenta las pistas.
+
+La flecha «¿más cuadros?» cierra el bucle: cada cuadro recorre (a)–(d), y el conteo (e) se hace una vez,
+al final. El **perfil** (recuadro discontinuo) guarda los números de todas las etapas; la **calibración**
+los ajusta fuera de línea para un canal o una especie nuevos.
+
+## Qué hace cada etapa
+
+| Etapa | Entra → sale | Lecc. |
+|---|---|---|
+| Fondo | 60 cuadros → $F$ y $G$ | [1](/mel-sensei/cursos/procesamiento-imagenes/imagen-digital/), [2](/mel-sensei/cursos/procesamiento-imagenes/campo-plano/) |
+| (a) | color → gris corregido y suavizado | [2](/mel-sensei/cursos/procesamiento-imagenes/campo-plano/), [3](/mel-sensei/cursos/procesamiento-imagenes/filtrado/) |
+| (b) | gris → manchas | [4](/mel-sensei/cursos/procesamiento-imagenes/umbralizacion/)–[6](/mel-sensei/cursos/procesamiento-imagenes/componentes/) |
+| (c) | manchas → detecciones | [7](/mel-sensei/cursos/procesamiento-imagenes/forma/)–[9](/mel-sensei/cursos/procesamiento-imagenes/persistencia/) |
+| (d) | detecciones → pistas | [10](/mel-sensei/cursos/procesamiento-imagenes/movimiento/), [11](/mel-sensei/cursos/procesamiento-imagenes/asociacion/) |
+| (e) | pistas → $N$ | [12](/mel-sensei/cursos/procesamiento-imagenes/conteo/) |
+
+**Fondo.** La mediana de 60 cuadros repartidos por el video da el canal vacío $F$, porque un pez pasa por
+cada píxel muy pocas veces. Con ella, la ganancia $G = 200/\max(F, 1)$ llevará el fondo a gris 200.
+
+**(a) Preprocesamiento.** Se recorta la ROI (sin la pared ni el riel), se pasa a gris y se multiplica por
+$G$: el **campo plano** iguala la luz de todo el canal y quita el viñeteado. Un suavizado gaussiano de
+$3\times3$ evita manchitas de pocos píxeles al umbralizar.
+
+**(b) Segmentación.** Un píxel es pez si su gris corregido es menor que 146. Una **apertura** con una cruz
+de $3\times3$ borra puntos y colas de un píxel; los **componentes conexos** (4-vecindad) son las manchas, y
+se descartan las de menos de 350 píxeles y las que están quietas en el mismo sitio (oscuras en 6 de los
+últimos 10 cuadros).
+
+**(c) Separación de peces juntos.** Una mancha con **solidez** mayor que 0.94 es un pez. Las demás son
+sospechosas: se rellenan sus brillos, se calcula su **transformada de distancia** (media de tres umbrales)
+y se baja el agua sobre ese relieve. Una cima que solo se funde con otra en un paso por debajo del 88 % de su
+altura (con altura ≥ 7.5 y área ≥ 60) es un pez aparte, y los píxeles se reparten creciendo desde las cimas.
+
+**(d) Seguimiento.** Cada pista **predice** su salto: un polinomio de la posición más la memoria AR(1) de
+ese pez. Cada pareja pista–detección recibe un **puntaje**, el logaritmo de la razón de verosimilitudes
+«mismo pez» frente a «otro pez», y el **algoritmo húngaro** elige las parejas con la mayor suma. Las
+detecciones sin pareja abren pistas nuevas; una pista sin pareja se espera un cuadro.
+
+**(e) Conteo.** Al final, se cuentan las pistas vistas en **dos cuadros o más**, y las de una sola vista
+que estuvieron **ocultas** en una mancha vecina anormalmente grande.
+
+## Un video de principio a fin
+
+El video m4 (200 lubinas, 499 cuadros) por el diagrama:
+
+| Paso | m4 |
+|---|---|
+| (b) manchas tras la apertura, en todos los cuadros | 751 |
+| (b) … con 350 píxeles o más | 534 |
+| (c) … de ellas, sospechosas (solidez ≤ 0.94) | 208 |
+| (c) peces de más por la persistencia (23 manchas en dos, 2 en tres) | +27 |
+| (c) detecciones | 561 |
+| (d) pistas | 205 |
+| (e) pistas con 2 vistas o más + ocultas recuperadas | 198 + 0 |
+| **conteo** (real: 200) | **198** |
+
+<Ayuda>Salida de escena.py, lecciones 6, 7, 9, 11 y 12. 534 manchas + 27 peces de más = 561 detecciones.</Ayuda>
+
+El embudo muestra dónde trabaja cada etapa: la segmentación quita casi un tercio de las manchas (restos
+pequeños); la separación añade 27 peces que estaban pegados a otro; el seguimiento reduce 561
+detecciones a 205 pistas, porque cada pez se ve unas tres veces; y el conteo descarta 7 pistas de una sola
+vista.
+
+## Los parámetros
+
+Todos los números del contador están en su **perfil**: un archivo para el canal (cámara, luz, ROI) y otro
+para la especie. Estos son los del perfil de lubina en el canal de FCDataZJU:
+
+| Parámetro | Valor | Etapa |
+|---|---|---|
+| márgenes de la ROI (izquierda, arriba) | 66 y 36 px | a |
+| cuadros para el fondo | 60 | fondo |
+| nivel del fondo corregido | 200 | a |
+| núcleo gaussiano | 3 × 3 | a |
+| umbral | 146 | b |
+| apertura | cruz 3 × 3 | b |
+| área mínima | 350 px | b |
+| estáticos: ventana, cuadros oscuros, fracción | 10, 6, 0.6 | b |
+| solidez para no separar | 0.94 | c |
+| hueco máximo que se rellena | 60 px | c |
+| umbrales de la distancia | 146, 125, 105 | c |
+| extensión en el corte de la ROI | 12 px | c |
+| paso del agua; paso del reparto | 0.4; 0.8 | c |
+| razón; cima mínima; área de la cima | 0.88; 7.5; 60 px | c |
+| salto: $c_0, \dots, c_4$ | 499.3, 203.2, −264.3, 35.4, −274.4 | d |
+| desviación del salto: primero, siguientes | 54.3 y 26.7 px | d |
+| memoria AR(1): $\rho$, $\rho_y$ | 0.832 y 0.656 | d |
+| deriva vertical $m_y$; desviaciones en $y$ | 14.7 px; 20.3 y 10.8 px | d |
+| probabilidad de no detección | 0.02 | d |
+| margen de entrada; de salida | 30 y 40 px | d |
+| puerta | 5σ en x, 6σ en y | d |
+| colas pesadas | 5 % con 3σ | d |
+| cuadros perdidos permitidos | 1 | d |
+| vistas para confirmar un pez | 2 | e |
+| razón de una vista clara; exceso de área | 0.4; 1.25 | e |
+
+<Ayuda>Valores de pez_lubina.json y canal_fcdatazju.json del contador. Las coordenadas del seguimiento son la ROI llevada a 1280 × 720.</Ayuda>
+
+La mitad de arriba (etapas a, b y c) se ajusta con imágenes del canal (en FCDataZJU, con las cajas anotadas
+de 16 videos); la de abajo (d), con la calibración de la lección 10. Para otra especie en el mismo canal, como el carpín, solo cambian
+el movimiento y la talla.
+
+## Supuestos y límites
+
+El método funciona porque el canal cumple unas condiciones. Si alguna falla, falla el contador:
+
+1. **Cámara fija y fondo claro y uniforme**, con los peces más oscuros que él. El campo plano corrige la
+   luz desigual, pero no un fondo con objetos que se mueven.
+2. **El fondo cambia despacio:** la mediana de 60 cuadros de todo el video lo representa.
+3. **Los peces avanzan**, de izquierda a derecha y sin pararse: un pez quieto seis cuadros se tomaría por
+   un objeto estático.
+4. **Cada pez se ve varias veces** (unas tres en FCDataZJU): con una sola vista no se puede confirmar.
+5. **Dos peces pegados forman un relieve con dos cimas.** Si se solapan tanto que son una sola montaña en
+   todos sus cuadros, ningún paso los separa.
+
+## Resultados
+
+En los 52 videos de FCDataZJU (lección 12):
+
+| | Conteo / real | Error total | Error absoluto medio por video |
+|---|---|---|---|
+| lubinas (26 videos) | 15 797 / 16 000 | −1.27 % | 1.12 % |
+| carpines (26 videos) | 18 242 / 18 167 | +0.41 % | 0.66 % |
+
+Las lubinas se cuentan siempre de menos; en los carpines, los errores de unos videos compensan los de
+otros. Y una advertencia que debe acompañar siempre a estos números: los 52 videos se usaron para
+desarrollar el contador, así que no son una validación independiente.
+
+## La figura en un artículo
+
+La fuente [`diagrama_algoritmo.tex`](/mel-sensei/cursos/procesamiento-imagenes/materiales/diagrama_algoritmo.tex)
+es una figura TikZ independiente: compila sola con `pdflatex` y da un PDF vectorial de unos 18 cm de
+ancho, el ancho del texto de una revista a dos columnas, con letra de 8 puntos. Con la misma fuente se
+obtienen las dos versiones:
+
+```bash
+pdflatex diagrama_algoritmo.tex
+pdflatex -jobname=diagrama_algoritmo_en "\def\ingles{}\input{diagrama_algoritmo}"
+```
+
+En el artículo:
+
+```latex
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{diagrama_algoritmo_en.pdf}
+  \caption{Flowchart of the fish counter. (a)--(c) run on each frame and turn it into
+    detections; (d) links detections of consecutive frames into tracks; (e) counts the tracks
+    seen at least twice plus the recovered occluded tracks. Parameters: largemouth bass
+    profile on the FCDataZJU channel.}
+  \label{fig:flowchart}
+\end{figure*}
+```
+
+<Callout type="nota" title="Cita los datos">
+Si usas los videos, cita el conjunto de datos: Zhou, J. (2022). *FCDataZJU*. figshare.
+[doi:10.6084/m9.figshare.21601548.v2](https://doi.org/10.6084/m9.figshare.21601548.v2) (licencia CC BY 4.0). El código del contador está en
+[Fish_Counter_PDI](https://github.com/Mel-Capcha-C/Fish_Counter_PDI/tree/vivo-camara).
+</Callout>
+
+## Comprueba lo aprendido
+
+<Quiz
+  question="¿Qué etapas del diagrama miran un solo cuadro y cuáles el video entero?"
+  options={[
+    'Todas miran un solo cuadro',
+    'Preprocesamiento, segmentación y separación miran cada cuadro; seguimiento y conteo unen los cuadros',
+    'Solo el conteo mira el video entero',
+    'La separación necesita el cuadro anterior y el siguiente',
+  ]}
+  answer={1}
+  explanation="La columna izquierda convierte cada cuadro en detecciones (solo el filtro de estáticos recuerda los cuadros anteriores). La derecha une detecciones de cuadros seguidos en pistas y las cuenta al final."
+/>
+
+<Quiz
+  question="En m4 hay 561 detecciones y 205 pistas. ¿Por qué tantas menos pistas?"
+  options={[
+    'Porque el seguimiento descarta detecciones malas',
+    'Porque cada pez se ve unas tres veces y sus detecciones se unen en una sola pista',
+    'Porque el conteo quita las pistas de una vista',
+    'Porque la separación junta peces',
+  ]}
+  answer={1}
+  explanation="Un pez cruza el canal en unos tres cuadros: sus tres detecciones forman una pista. 561 / 205 ≈ 2.7 detecciones por pista."
+/>
+
+<Quiz
+  question="¿Qué supuesto del método falla si un pez se queda quieto en el canal durante diez cuadros?"
+  options={[
+    'Que el fondo sea claro',
+    'Que los peces avancen sin pararse: el filtro de estáticos lo borraría',
+    'Que haya dos cimas por pareja',
+    'Ninguno',
+  ]}
+  answer={1}
+  explanation="El filtro de estáticos supone que un pez no oscurece el mismo sitio en 6 de 10 cuadros. Un pez parado parece un objeto estático y se descarta."
+/>

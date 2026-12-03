@@ -1,7 +1,7 @@
 # Plan del curso: Procesamiento digital de imágenes: contar peces sin IA
 
 - **Carpeta:** `src/content/cursos/procesamiento-imagenes/`
-- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; las 13 lecciones escritas (2026-12-02).
+- **Estado:** temario **aprobado por Mel (13 lecciones, 2026-12-01)**; curso en `borrador`; las 14 lecciones escritas (la 14, pedida por Mel el 2026-12-03) (2026-12-02).
 - **Fuentes:** el contador de peces de Mel, repositorio público
   <https://github.com/Mel-Capcha-C/Fish_Counter_PDI> (copia local:
   `/home/mel/data/claude/fish_count_PDI/Fish_Counter_v02`): `README.md`, `CLAUDE.md`, `CLAUDE_HP.md`,
@@ -97,6 +97,7 @@ Script `public/cursos/procesamiento-imagenes/materiales/escena.py`:
 | 11 | `11-asociacion.mdx` | **Razón de verosimilitudes** «mismo pez» vs «salió uno y entró otro»; colas pesadas (mezcla de gaussianas); **algoritmo húngaro** con un ejemplo 3×3 a mano | `_puntaje`, `paso` | escrita (falta revisión de Mel) |
 | 12 | `12-conteo.mdx` | Pistas nuevas, perdidas y terminadas; confirmación con ≥ 2 vistas; **recuperación de oclusiones**; métricas (error total, error medio por video, compensación) y validación honesta (sobreajuste a FCDataZJU) | `motor`, `oclusiones`, README «Resultados y límites» | escrita (falta revisión de Mel) |
 | 13 | `13-practica.mdx` | Práctica: el contador didáctico completo en Python + OpenCV sobre un video de FCDataZJU; comparar con el conteo real; ajustar un parámetro y ver qué cambia | — | escrita (falta revisión de Mel) |
+| 14 | `14-resumen.mdx` | Resumen: el algoritmo en un diagrama de flujo para artículo (TikZ, español e inglés), qué hace cada etapa, m4 de principio a fin, tabla de parámetros, supuestos y resultados | todo el contador | escrita (falta revisión de Mel) |
 
 Posibles `optional: true`: la deducción del etiquetado por unión-búsqueda (6), la máscara chamfer (8)
 y la calibración por mínimos cuadrados (10).
@@ -203,8 +204,15 @@ Estados: pendiente → escrita → revisada por Mel → publicada.
   área 200 +9, razón 0.95 +8 (la lección advierte que elegirlos así sería sobreajuste).
   Aviso técnico: el pool de los experimentos usa `spawn`; con `fork` después de usar OpenCV en el proceso
   padre los procesos se bloqueaban.
-- **El curso está completo** (13 lecciones), en `borrador` hasta que Mel lo revise. Pendientes:
-  1. Revisión de Mel de las 13 lecciones; después, `status: publicado` en `curso.md`.
+- **Lección 14 escrita** (2026-12-03, a pedido de Mel): resumen con el diagrama de flujo del algoritmo
+  «como para un artículo». Fuente `materiales/diagrama_algoritmo.tex` (TikZ, `standalone`, Latin Modern Sans
+  + `sansmathfonts`; `\def\ingles{}` da la versión en inglés), PDF vectorial de 18.3 cm de ancho (cabe en
+  el ancho de texto de una revista a dos columnas con letra de 8 pt) y PNG a 220 ppp para el sitio y la
+  presentación. En TinyTeX se instalaron `pgf` y `sansmathfonts`. Para recompilar:
+  `pdflatex diagrama_algoritmo.tex` y `pdflatex -jobname=diagrama_algoritmo_en "\def\ingles{}\input{diagrama_algoritmo}"`,
+  luego `pdftoppm -r 220 -png` y copiar a `imagenes/diagrama-algoritmo.png` y `materiales/diagrama_algoritmo.png`.
+- **El curso está completo** (14 lecciones), en `borrador` hasta que Mel lo revise. Pendientes:
+  1. Revisión de Mel de las 14 lecciones; después, `status: publicado` en `curso.md`.
   2. Portada Manim del curso (la actual es provisional).
   3. Enlaces de `vivo-camara` a `v2.0.0` cuando exista la etiqueta.
   4. README del contador: su «0,7 a 1,3 %» no coincide con los grupos de hoy (0.55–1.96 %); decidir si

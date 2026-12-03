@@ -1,0 +1,152 @@
+% Diagrama de flujo del contador de peces sin IA (curso Mel Sensei, lección 14).
+% Figura vectorial para un artículo: compila con pdflatex.
+%
+%   pdflatex diagrama_algoritmo.tex                          -> en español
+%   pdflatex -jobname=diagrama_algoritmo_en "\def\ingles{}\input{diagrama_algoritmo}"   -> en inglés
+%
+% En el artículo:  \includegraphics[width=\textwidth]{diagrama_algoritmo_en.pdf}
+% Parámetros: perfiles canal_fcdatazju y pez_lubina del contador (https://github.com/Mel-Capcha-C/Fish_Counter_PDI).
+\documentclass[border=4pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}   % Latin Modern Sans para el texto
+\usepackage{amsmath}
+\usepackage{sansmathfonts}                  % y fórmulas en sans, a juego
+\usepackage{tikz}
+\usetikzlibrary{positioning, shapes.geometric, arrows.meta, fit, backgrounds, calc}
+
+% --- Idioma -------------------------------------------------------------------------------------
+\ifdefined\ingles
+  \newcommand{\T}[2]{#2}
+\else
+  \newcommand{\T}[2]{#1}
+\fi
+
+% --- Estilo (sobrio, legible en gris) ------------------------------------------------------------
+\definecolor{tinta}{HTML}{1C1C2E}
+\definecolor{suave}{HTML}{565A6E}
+\definecolor{fA}{HTML}{E8F1F5}   % preprocesamiento
+\definecolor{fB}{HTML}{EAF3EC}   % segmentación
+\definecolor{fC}{HTML}{F6F0E1}   % separación
+\definecolor{fD}{HTML}{F3E9F2}   % seguimiento
+\definecolor{fE}{HTML}{ECECF4}   % conteo
+\tikzset{
+  >={Stealth[length=2.2mm]},
+  every node/.style={font=\footnotesize, text=tinta},
+  caja/.style={draw=tinta, line width=0.5pt, rounded corners=1.5pt, fill=white, align=flush center,
+               text width=#1, inner sep=3.2pt, minimum height=8.5mm},
+  caja/.default=50mm,
+  es/.style={draw=tinta, line width=0.5pt, fill=white, align=flush center, inner sep=3.2pt,
+             trapezium, trapezium left angle=72, trapezium right angle=108, minimum height=7mm},
+  decision/.style={draw=tinta, line width=0.5pt, fill=white, diamond, aspect=2.3, align=flush center,
+                   inner sep=0.8pt, font=\footnotesize},
+  flecha/.style={->, line width=0.55pt, draw=tinta},
+  aux/.style={->, line width=0.5pt, draw=suave, dashed},
+  par/.style={font=\scriptsize, text=suave},
+  grupo/.style={draw=none, rounded corners=3pt, inner xsep=7pt, inner ysep=6pt},
+  etiqueta/.style={font=\scriptsize\bfseries, text=suave, anchor=south west, inner sep=1.5pt},
+  rama/.style={font=\scriptsize, text=suave, inner sep=1.5pt},
+}
+
+\begin{document}
+\begin{tikzpicture}[node distance=5.2mm and 7mm]
+
+% ================================ Columna 1: detección en cada cuadro ===========================
+\node[es] (video) {\T{Video (cámara fija, fondo claro)}{Video (fixed camera, bright background)}};
+\node[caja, below=of video] (fondo) {\textbf{\T{Fondo}{Background}} {\scriptsize(\T{una vez por video}{once per video})}\\[1pt]
+  \T{mediana de 60 cuadros}{median of 60 frames} $F$,\\[1pt]
+  \T{ganancia}{gain} $G = 200/\max(F,1)$};
+\node[caja, below=6mm of fondo] (cuadro) {\textbf{\T{Cuadro}{Frame} $k$}};
+
+\node[caja, below=8mm of cuadro] (pre) {\T{ROI y gris}{ROI, grayscale} $\to$ \T{campo plano}{flat field}\\[1pt]
+  $\min(fG,255)$ $\to$ \T{gaussiana}{Gaussian} $3{\times}3$};
+\node[caja, below=7mm of pre] (umbral) {\T{Umbral}{Threshold} $g<146$\\[1pt]
+  $\to$ \T{apertura con una cruz}{opening with a cross} $3{\times}3$};
+\node[caja, below=of umbral] (comp) {\T{Componentes conexos (4-vecindad)}{Connected components (4-connectivity)}\\[1pt]
+  \T{área}{area} $\ge 350$; \T{sin objetos estáticos}{static objects removed}};
+
+\node[decision, below=9mm of comp] (sol) {\T{¿Solidez}{Solidity}\\$>0.94$\T{?}{?}};
+\node[caja=44mm, below=6mm of sol] (huecos) {\T{Rellenar huecos}{Fill holes} ($\le 60$ px)\\[1pt]
+  \T{distancia media}{mean distance} $\tfrac13\sum_T D_T$\\[1pt]
+  $T\in\{146,125,105\}$};
+\node[caja=44mm, below=of huecos] (pers) {\T{Persistencia de cimas}{Peak persistence}\\[1pt]
+  \T{razón}{ratio} $<0.88$, \T{cima}{peak} $\ge 7.5$\\[1pt]
+  \T{área de la cima}{peak area} $\ge 60$ px};
+\node[decision, below=6mm of pers] (dos) {$\ge 2$ \T{cimas?}{peaks?}};
+\node[caja=44mm, below=6mm of dos] (rep) {\T{Repartir píxeles por niveles}{Split pixels by level growing}};
+
+\node[caja=19mm, right=9mm of sol] (uno) {\T{Un pez}{One fish}};
+\node[caja, below=11mm of rep] (dets) {\textbf{\T{Detecciones}{Detections} $\mathcal{D}_k$}\\[1pt]
+  \T{caja, área, razón}{box, area, ratio}};
+
+% ================================ Columna 2: seguimiento y conteo ===============================
+\coordinate (c2) at ($(pre.north)+(88mm,0)$);
+\node[caja=52mm, anchor=north] (pred) at (c2) {\textbf{\T{Predicción}{Prediction}}\\[1pt]
+  $\Delta x = \mathrm{\T{salto}{jump}}(x,y) + \rho^{i} r_x$\\[1pt]
+  $\Delta y = m_y + \rho_y^{i} r_y$\\[1pt]
+  $\sigma\cdot n^{0.75}$ \T{tras $n$ cuadros}{after $n$ frames}};
+\node[caja=52mm, below=of pred] (punt) {\textbf{\T{Puntaje}{Score}} $s$: $\log$ \T{razón de verosimilitudes}{likelihood ratio}\\[1pt]
+  \T{visibilidad + posición + talla $-$ entrada}{visibility + position + size $-$ entry}\\[1pt]
+  \T{puerta}{gate} $5\sigma_x$, $6\sigma_y$};
+\node[caja=52mm, below=of punt] (hung) {\T{Asignación óptima (algoritmo húngaro)}{Optimal assignment (Hungarian method)}\\[1pt]
+  \T{se aceptan las parejas con}{pairs accepted if} $s>0$};
+\node[caja=52mm, below=of hung] (act) {\T{Actualizar pistas}{Update tracks}\\[1pt]
+  \T{perdida: se espera 1 cuadro si}{lost: kept for 1 frame if} $p_v>0.3$\\[1pt]
+  \T{detección sin pareja: pista nueva}{unmatched detection: new track}};
+\node[decision, below=6mm of act] (mas) {\T{¿Más}{More}\\ \T{cuadros?}{frames?}};
+\node[caja=56mm, below=11mm of mas] (conteo) {\textbf{\T{Conteo}{Count}} $=$ \T{pistas con}{tracks with} $\ge 2$ \T{vistas}{views}\\[1pt]
+  $+$ \T{pistas ocultas recuperadas}{recovered occluded tracks}\\[1pt]
+  {\scriptsize \T{vista clara}{clear view} (\T{razón}{ratio} $\le 0.4$)\\ \T{dentro de una mancha vecina}{inside a neighbouring blob} $\ge 1.25\times$ \T{lo habitual}{the usual area}}};
+\node[es, below=of conteo] (n) {\T{Número de peces}{Number of fish} $N$};
+
+% Perfil y calibración (esquina libre, junto al conteo)
+\node[caja=46mm, below=8mm of n, dashed] (perfil) {\textbf{\T{Perfil}{Profile}} {\scriptsize (\T{canal + especie}{channel + species})}\\[1pt]
+  {\scriptsize \T{parámetros de (a) a (e)}{parameters of (a)–(e)}}};
+\node[caja=46mm, below=7mm of perfil, dashed] (cal) {\textbf{\T{Calibración}{Calibration}} {\scriptsize (\T{fuera de línea}{offline})}\\[1pt]
+  {\scriptsize \T{pares aislados o votación}{isolated pairs or voting}\\ $\to$ \T{mínimos cuadrados + AR(1)}{least squares + AR(1)}}};
+
+% ================================ Flechas =======================================================
+\draw[flecha] (video) -- (fondo);
+\draw[flecha] (fondo) -- (cuadro);
+\draw[flecha] (cuadro) -- (pre);
+\draw[flecha] (pre) -- (umbral);
+\draw[flecha] (umbral) -- (comp);
+\draw[flecha] (comp) -- node[rama, right] {\T{cada mancha}{each blob}} (sol);
+\draw[flecha] (sol) -- node[rama, above] {\T{sí}{yes}} (uno);
+\draw[flecha] (sol) -- node[rama, right] {no} (huecos);
+\draw[flecha] (huecos) -- (pers);
+\draw[flecha] (pers) -- (dos);
+\draw[flecha] (dos) -- node[rama, right] {\T{sí}{yes}} (rep);
+\draw[flecha] (dos.east) -| node[rama, above, pos=0.2] {no} (uno.south);
+\draw[flecha] (rep) -- (dets);
+\draw[flecha] (uno.east) -- ++(4mm,0) |- ($(dets.north)+(16mm,3.5mm)$) -- ($(dets.north)+(16mm,0)$);
+\coordinate (canal) at ($(pred.west)+(-7mm,0)$);
+\draw[flecha] (dets.east) -- (dets.east -| canal) |- (pred.west);
+\draw[flecha] (pred) -- (punt);
+\draw[flecha] (punt) -- (hung);
+\draw[flecha] (hung) -- (act);
+\draw[flecha] (act) -- (mas);
+\draw[flecha] (mas) -- node[rama, right] {no} (conteo);
+\draw[flecha] (conteo) -- (n);
+\draw[aux] (cal) -- node[rama, right] {\T{actualiza}{updates}} (perfil);
+
+% ================================ Grupos (fondo) ===============================================
+\begin{scope}[on background layer]
+  \node[grupo, fill=fA, fit=(pre)] (gA) {};
+  \node[grupo, fill=fB, fit=(umbral)(comp)] (gB) {};
+  \node[grupo, fill=fC, fit=(sol)(huecos)(pers)(dos)(rep)(uno)] (gC) {};
+  \node[grupo, fill=fD, fit=(pred)(punt)(hung)(act)] (gD) {};
+  \node[grupo, fill=fE, fit=(conteo)] (gE) {};
+\end{scope}
+% Columna 1: rótulos a la izquierda (las flechas pasan por el centro); columna 2: encima del grupo
+\tikzset{lateral/.style={font=\scriptsize\bfseries, text=suave, anchor=north east, align=flush right,
+                         text width=27mm, inner sep=1pt}}
+\node[lateral] at ($(gA.north west)+(-1.5mm,0)$) {\T{(a) Preprocesamiento}{(a) Pre\-processing}};
+\node[lateral] at ($(gB.north west)+(-1.5mm,0)$) {\T{(b) Segmentación}{(b) Segmentation}};
+\node[lateral] at ($(gC.north west)+(-1.5mm,0)$) {\T{(c) Separación de\\peces juntos}{(c) Separating\\touching fish}};
+\node[etiqueta] at (gD.north west) {\T{(d) Seguimiento}{(d) Tracking}};
+\node[etiqueta] at (gE.north west) {\T{(e) Conteo}{(e) Counting}};
+\coordinate (vuelta) at ($(gD.east)+(4mm,0)$);
+\draw[flecha] (mas.east) -- node[rama, above] {\T{sí}{yes}} (mas.east -| vuelta) |- node[rama, above, pos=0.75] {$k \leftarrow k+1$} (cuadro.east);
+\end{tikzpicture}
+\end{document}
